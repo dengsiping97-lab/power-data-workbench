@@ -17,6 +17,10 @@ const canonicalSourcePath = path.join(
   "data",
   "\u4e0a\u5e02\u516c\u53f8\u6c34\u7535\u5468\u5ea6\u6d4b\u7b97.csv",
 );
+const normalizedSourceHash = (buffer) => crypto
+  .createHash("sha256")
+  .update(Buffer.from(buffer.toString("utf8").replace(/\r\n?/g, "\n"), "utf8"))
+  .digest("hex");
 
 function loadWindowValue(file, key) {
   const context = { window: {} };
@@ -102,7 +106,7 @@ workbench.hydroCompanySource = {
   authority: "Obsidian\u7edf\u4e00\u6e90\u8868",
   source: "wiki/\u884c\u4e1a/\u516c\u7528\u4e8b\u4e1a/\u6570\u636e\u5e93/\u6c34\u7535\u6570\u636e/data/\u4e0a\u5e02\u516c\u53f8\u6c34\u7535\u5468\u5ea6\u6d4b\u7b97.csv",
   snapshot: "data/hydro-company-weekly-source.csv",
-  sha256: crypto.createHash("sha256").update(sourceBuffer).digest("hex"),
+  sha256: normalizedSourceHash(sourceBuffer),
   rowCount: sourceRows.length,
 };
 

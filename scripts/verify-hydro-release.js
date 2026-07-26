@@ -22,7 +22,10 @@ const canonicalSourcePath = process.env.HYDRO_CANONICAL_SOURCE_PATH === "-"
   ? null
   : (process.env.HYDRO_CANONICAL_SOURCE_PATH || defaultCanonicalPath);
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
-const sha256 = (buffer) => crypto.createHash("sha256").update(buffer).digest("hex");
+const sha256 = (buffer) => crypto
+  .createHash("sha256")
+  .update(Buffer.from(buffer.toString("utf8").replace(/\r\n?/g, "\n"), "utf8"))
+  .digest("hex");
 
 function loadWindowValue(file, key) {
   const context = { window: {} };

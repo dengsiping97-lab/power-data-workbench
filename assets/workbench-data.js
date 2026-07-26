@@ -74829,7 +74829,7 @@ window.WORKBENCH_DATA = {
         "authority": "Obsidian统一源表",
         "source": "wiki/行业/公用事业/数据库/水电数据/data/上市公司水电周度测算.csv",
         "snapshot": "data/hydro-company-weekly-source.csv",
-        "sha256": "aef48051bf457dc5e45d44fabb06486fc945000aa3b7e8af7bdff7fce13ca356",
+        "sha256": "9639c416638f52c7114ec69e4ecc7958a7266be835d9888d5750f8fd8b979e3a",
         "rowCount": 180
     },
     "hydroWeeklyRelease": {
