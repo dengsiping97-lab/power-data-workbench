@@ -1,0 +1,161 @@
+.module-hero--coal { --module-rgb: 68, 99, 116; }
+
+.coal-summary-grid .summary {
+  border-color: var(--line-soft, #d9e2e7);
+  border-radius: 14px;
+  box-shadow: var(--shadow-soft, 0 10px 28px rgba(20, 32, 38, 0.07));
+}
+
+.coal-summary-grid .value { color: var(--ink-950, #29343c); }
+.coal-summary-grid .value.is-positive { color: #b0524b; }
+.coal-summary-grid .value.is-negative { color: #227d55; }
+
+.coal-figure-card {
+  overflow: hidden;
+  border-color: var(--line-soft, #d9e2e7);
+  border-radius: 16px;
+  background: var(--surface, #fff);
+  box-shadow: var(--shadow-soft, 0 10px 28px rgba(20, 32, 38, 0.07));
+}
+
+.coal-source-pill {
+  flex: 0 0 auto;
+  background: #e7eff4;
+  color: #3f5d73;
+}
+
+.coal-figure-body { padding: 18px 22px 16px; }
+.coal-table-scroll { width: 100%; overflow-x: auto; border: 1px solid #d7e0e5; border-radius: 12px; }
+
+.coal-average-table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-size: 13px;
+}
+
+.coal-average-table th,
+.coal-average-table td {
+  padding: 9px 10px;
+  border-right: 1px solid #d7e0e5;
+  border-bottom: 1px solid #d7e0e5;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.coal-average-table tr > :last-child { border-right: 0; }
+.coal-average-table tbody tr:last-child > * { border-bottom: 0; }
+.coal-average-table th {
+  background: #e8eff3;
+  color: #3f5d73;
+  font-weight: 800;
+}
+.coal-average-table th:first-child,
+.coal-average-table td:first-child { width: 132px; }
+.coal-average-table tbody th {
+  background: #f5f8fa;
+  color: #4a5963;
+  font-weight: 700;
+}
+.coal-average-table td { color: #29343c; font-variant-numeric: tabular-nums; }
+.coal-average-table .current-year-head { background: #f5e9e7; color: #a14e47; }
+.coal-average-table .annual-row th,
+.coal-average-table .annual-row td { background: #f0f4f6; font-weight: 800; }
+.coal-average-table .partial-value::after { content: "*"; margin-left: 2px; color: #c85c54; font-size: 10px; vertical-align: top; }
+.coal-average-table .supplemented-value::after { content: "†"; margin-left: 2px; color: #2f7e86; font-size: 10px; vertical-align: top; }
+
+.coal-chart-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 15px 4px 8px;
+}
+.coal-year-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 16px; }
+.coal-legend-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #56656f;
+  font-size: 12px;
+  cursor: pointer;
+}
+.coal-legend-button::before {
+  width: 22px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--coal-year-color);
+  content: "";
+}
+.coal-legend-button[data-current="true"] { color: #D55E00; font-weight: 800; }
+.coal-legend-button[data-current="true"]::before { height: 4px; }
+.coal-legend-button[aria-pressed="false"] { opacity: .34; text-decoration: line-through; }
+.coal-chart-mode { display: inline-flex; flex: 0 0 auto; padding: 3px; border: 1px solid #d7e0e5; border-radius: 999px; background: #f3f6f8; }
+.coal-chart-mode button {
+  min-height: 28px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #74808a;
+  font-size: 11px;
+  cursor: pointer;
+}
+.coal-chart-mode button.is-active { background: #fff; color: #3f5d73; font-weight: 800; box-shadow: 0 2px 8px rgba(50, 73, 87, .12); }
+.coal-quality-note {
+  min-height: 32px;
+  margin: 0 2px 4px;
+  padding: 8px 11px;
+  border-left: 3px solid #8fb9d7;
+  border-radius: 7px;
+  background: #f3f7fa;
+  color: #5f707a;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.coal-seasonality-chart { width: 100%; height: 470px; margin-top: 0; }
+.coal-source-note {
+  padding: 0 4px 2px;
+  color: var(--ink-500, #74808a);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.coal-roadmap-pill { background: #f4efe4; color: #8a7147; }
+.coal-roadmap-intro { margin: 0 0 14px; color: var(--ink-500, #74808a); font-size: 13px; line-height: 1.65; }
+.coal-module-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.coal-module-card {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid #d9e2e7;
+  border-radius: 13px;
+  background: #f8fafb;
+}
+.coal-module-card.is-pending { border-style: dashed; }
+.coal-module-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.coal-module-card h3 { margin: 0; color: #344b59; font-size: 15px; }
+.coal-module-status { flex: 0 0 auto; padding: 3px 7px; border-radius: 999px; background: #f4efe4; color: #8a7147; font-size: 11px; font-weight: 700; }
+.coal-module-card p { margin: 9px 0 10px; color: #74808a; font-size: 12px; }
+.coal-module-card ul { margin: 0; padding-left: 17px; color: #56656f; font-size: 12px; line-height: 1.7; }
+
+@media (max-width: 1050px) {
+  .coal-module-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .coal-seasonality-chart { height: 430px; }
+}
+
+@media (max-width: 720px) {
+  .coal-figure-body { padding: 14px 12px 12px; }
+  .coal-average-table { min-width: 680px; }
+  .coal-average-table th, .coal-average-table td { padding: 8px 7px; }
+  .coal-chart-toolbar { align-items: flex-start; flex-direction: column; padding-top: 13px; }
+  .coal-year-legend { gap: 5px 12px; }
+  .coal-quality-note { margin-top: 4px; }
+  .coal-seasonality-chart { height: 390px; }
+  .coal-module-grid { grid-template-columns: 1fr; }
+}

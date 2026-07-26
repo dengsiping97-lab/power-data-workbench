@@ -389,6 +389,7 @@
         <a class="active" href="hydro.html">水电跟踪</a>
         <a href="weather.html">负荷气象</a>
         <a href="price.html">电价与市场</a>
+        <a href="coal.html">煤炭供需</a>
         <a href="consumption.html">新能源消纳</a>
         <a href="power.html">电力供需</a>
         <a href="company-generation.html">公司电量</a>
@@ -423,6 +424,7 @@
       <div class="history-range-strip"><label for="hydro-history-range">历史窗口</label><select id="hydro-history-range" aria-label="选择水电历史窗口"></select><span>公开版最长近两年</span></div>
       <div class="freshness-strip" aria-label="来水数据新鲜度">
         <span class="freshness-chip"><strong>快照</strong><span id="hydro-freshness-snapshot">加载中</span></span>
+        <span class="freshness-chip"><strong>最新周</strong><span id="hydro-freshness-latest">加载中</span></span>
         <span class="freshness-chip"><strong>完整周</strong><span id="hydro-freshness-week">加载中</span></span>
         <span class="freshness-chip"><strong>小时水情</strong><span id="hydro-freshness-hour">加载中</span></span>
         <span class="freshness-chip"><strong>公开趋势窗</strong><span>每站最近 80 期</span></span>
@@ -430,9 +432,9 @@
 
       <div class="summary-grid">
         <div class="summary">
-          <div class="label">周度快照</div>
+          <div class="label">最新周水情</div>
           <div class="value" id="hydro-page-week">加载中</div>
-          <div class="note" id="hydro-page-week-note">来自来水_周度.csv</div>
+          <div class="note" id="hydro-page-week-note">临时周与完整周分开标注</div>
         </div>
         <div class="summary">
           <div class="label">小时水情</div>
@@ -456,7 +458,7 @@
           <div class="chart-head">
             <div>
               <h2>电站周度来水趋势</h2>
-              <p>入库、出库使用左轴，同比使用右轴；极端同比按图轴截断，悬停显示真实值</p>
+              <p>入库、出库使用左轴，同比使用右轴；空心点为最新临时周，悬停显示覆盖与缺失日期</p>
             </div>
             <div class="toolbar">
               <label for="hydro-trend-station">电站</label>
@@ -667,8 +669,8 @@
       </div>
     </main>
   </div>
-  <script src="assets/workbench-data.js?v=20260720-price-1"></script>
+  <script src="assets/workbench-data.js?v=20260726-local-3"></script>
   <script src="assets/echarts-loader.js?v=20260721-1"></script>
-  <script src="assets/app.js?v=20260717-tooltip-grid-height-1"></script>
+  <script src="assets/app.js?v=20260726-hydro-default-1"></script>
 </body>
 </html>

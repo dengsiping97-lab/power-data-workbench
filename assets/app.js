@@ -292,6 +292,7 @@
 
   const renderDashboard = () => {
     const latestWeek = data.hydroWeeklyLatest[0];
+    const hydroRelease = data.hydroWeeklyRelease || null;
     const threeGorges = data.hydroWeeklyLatest.find((row) => row.station === "三峡") || latestWeek;
     const latestHour = data.hydroHourlyLatest[0];
     const latestSpot = data.spotWeeklyLatest?.[0];
@@ -305,6 +306,13 @@
 
     setText("metric-hydro-signal", isoWeekEndDate(latestWeek.isoYear, latestWeek.isoWeek));
     setText("metric-hydro-note", `${hydroCount} 个周度电站快照，${threeGorges.station}入库 ${fmt(threeGorges.inflow)} m3/s，同比 ${pct(threeGorges.inflowYoy)}`);
+    if (hydroRelease) {
+      const missing = hydroRelease.missingDates?.length
+        ? `；缺 ${hydroRelease.missingDates.map((value) => value.slice(5)).join("、")}`
+        : "";
+      setText("metric-hydro-signal", `W${hydroRelease.isoWeek} ${hydroRelease.status === "final" ? "完整" : "临时"}`);
+      setText("metric-hydro-note", `截至 ${hydroRelease.dataThroughTime.slice(5)}；${hydroRelease.stationCount}站；${hydroRelease.daysCovered}/${hydroRelease.daysExpected} 个观测日${missing}`);
+    }
     setText("metric-spot", `${fmt(avgSpot, 0)}`);
     setText("metric-spot-note", `最新电价数据截至 ${latestPriceDate}，单位元/MWh`);
     setText("metric-power", latestPower?.month || latestCapacity?.month || "月度");
@@ -312,8 +320,15 @@
 
     setText("freshness-snapshot", data.updatedAt);
     setText("freshness-hydro-week", data.updatedAt || formatWeekFreshness(freshness.hydroWeekly, latestWeek));
+    if (hydroRelease) {
+      setText("freshness-hydro-week", `W${hydroRelease.isoWeek} ${hydroRelease.status === "final" ? "完整" : "临时"}｜截至 ${hydroRelease.dataThroughTime.slice(0, 16)}`);
+    }
     setText("freshness-hydro-hour", String(freshness.hydroHourly || latestHour.time || "").slice(0, 10));
-    setText("freshness-weather", window.WEATHER_DATA?.weekEnd ? `截至 ${window.WEATHER_DATA.weekEnd}` : "-");
+    const weather = window.WEATHER_DATA;
+    const weatherFreshness = weather?.dataThrough
+      ? `W${weather.isoWeek} 截至 ${weather.dataThrough}（${weather.daysCovered}/${weather.daysExpected}天${weather.weekStatus === "provisional" ? "临时" : "终值"}）；完整周截至 ${weather.completeWeekEnd}`
+      : weather?.weekEnd ? `完整周截至 ${weather.weekEnd}` : "-";
+    setText("freshness-weather", weatherFreshness);
     setText("freshness-spot", `截至 ${latestPriceDate}`);
     setText("freshness-proxy", freshness.proxyMonthly || latestProxy?.month || "-");
     const latestConsumption = consumptionData?.nationalUtilization
@@ -342,11 +357,15 @@
       ? benchmarkValues.reduce((sum, value) => sum + value, 0) / benchmarkValues.length
       : null;
     const spotSpread = avgBenchmark ? avgSpot - avgBenchmark : null;
-    const hydroPhrase = goodHydroStations.length
-      ? `${goodHydroStations.slice(0, 2).map((row) => row.station).join("、")}来水同比改善`
-      : strongestRiver
-        ? `${strongestRiver.river}近 7 日较 QTD ${strongestRiver.avg7dInflow >= strongestRiver.qtdInflow ? "改善" : "基本持平"}`
-        : "重点流域等待更多样本";
+    const hydroWeekEnd = isoWeekEndDate(latestWeek.isoYear, latestWeek.isoWeek);
+    const hydroWeekIsStale = hydroWeekEnd < data.updatedAt;
+    const hydroPhrase = hydroWeekIsStale
+      ? `公司水电最新完整周截至 ${hydroWeekEnd}；小时水情截至 ${freshness.hydroHourly || latestHour.time}`
+      : goodHydroStations.length
+        ? `${goodHydroStations.slice(0, 2).map((row) => row.station).join("、")}来水同比改善`
+        : strongestRiver
+          ? `${strongestRiver.river}近 7 日较 QTD ${strongestRiver.avg7dInflow >= strongestRiver.qtdInflow ? "改善" : "基本持平"}`
+          : "重点流域等待更多样本";
     const dayAheadWeeks = [...new Set((data.dayAheadWeeklyHistory || []).map((row) => row.weekStart))].sort().reverse();
     const latestDayAheadWeek = dayAheadWeeks[0];
     const previousDayAheadWeek = dayAheadWeeks[1];
@@ -374,8 +393,8 @@
     const dayAheadMaxDays = dayAheadDayCounts.length ? Math.max(...dayAheadDayCounts) : null;
     const dayAheadDirection = dayAheadWow === null ? "等待完整数据" : dayAheadWow >= 0 ? "小幅上行" : "有所回落";
     const dayAheadPhrase = dayAheadLeaders.length
-      ? `本周日前电价${dayAheadDirection}，${dayAheadLeaders.map((row) => row.province).join("、")}居前`
-      : "本周日前电价等待更新";
+      ? `${dayAheadMinDays < 7 ? `截至 ${latestPriceDate} 的日前部分样本` : "完整周日前电价"}${dayAheadDirection}，${dayAheadLeaders.map((row) => row.province).join("、")}居前`
+      : "日前电价暂无本周数据";
     const capacityDemandGap = latestPower && latestCapacity
       ? Number(latestCapacity.totalYoy || 0) - Number(latestPower.totalYoy || 0)
       : null;
@@ -384,21 +403,85 @@
       : capacityDemandGap > 0
         ? "装机增速仍快于用电，供需总体偏松"
         : "用电增速快于装机，供需边际收紧";
-    setText("weekly-brief-title", `${hydroPhrase}，${dayAheadPhrase}`);
-    setText("watch-hydro-title", hydroPhrase);
-    setText("watch-hydro", goodHydroStations.length
-      ? goodHydroStations.map((row) => `${row.station}同比 ${pct(row.inflowYoy)}`).join("；") + "。"
-      : strongestRiver ? `${strongestRiver.river}：近7日 ${fmt(strongestRiver.avg7dInflow)}，QTD ${fmt(strongestRiver.qtdInflow)} m3/s。` : "比较近 7 日、近 14 日和 QTD 来水。");
-    setText("watch-price-title", dayAheadPhrase);
-    setText("watch-price", latestDayAheadRows.length
-      ? `截至 ${latestPriceDate}，${latestDayAheadRows.length} 省样本均价 ${fmt(latestDayAheadAvg, 0)} 元/MWh，较上周 ${pct(dayAheadWow)}；${dayAheadLeaders.map((row) => `${row.province} ${fmt(row.dayAheadAvg, 0)}`).join("、")} 元/MWh。本周样本仅 ${dayAheadMinDays === dayAheadMaxDays ? dayAheadMinDays : `${dayAheadMinDays}—${dayAheadMaxDays}`} 个有效日。`
-      : "本周日前电价数据等待更新。");
-    setText("watch-power-title", powerPhrase);
-    setText("watch-power", latestPower && latestCapacity ? `${String(latestPower.month).replace("-", "")}用电同比 ${pct(latestPower.totalYoy)}；${String(latestCapacity.month).replace("-", "")}装机同比 ${pct(latestCapacity.totalYoy)}，增速差 ${fmt(capacityDemandGap, 1)}pct。` : "全国全社会用电量、规上发电量和装机共同验证供需。");
-
     const hydroEdge = strongestRiver?.qtdInflow
       ? ((Number(strongestRiver.avg7dInflow || 0) / Number(strongestRiver.qtdInflow)) - 1) * 100
       : null;
+    const weatherRows = weather?.rows || [];
+    const hottestWeatherRows = [...weatherRows]
+      .filter((row) => Number.isFinite(Number(row.temperature_yoy_c)) && Number(row.temperature_yoy_c) > 0)
+      .sort((a, b) => Number(b.temperature_yoy_c) - Number(a.temperature_yoy_c))
+      .slice(0, 2);
+    const coolestWeatherRow = [...weatherRows]
+      .filter((row) => Number.isFinite(Number(row.temperature_yoy_c)) && Number(row.temperature_yoy_c) < 0)
+      .sort((a, b) => Number(a.temperature_yoy_c) - Number(b.temperature_yoy_c))[0];
+    const priceBrief = dayAheadWow === null
+      ? "日前电价方向等待更多样本"
+      : `日前电价部分样本周环比${dayAheadWow >= 0 ? "上涨" : "回落"}${fmt(Math.abs(dayAheadWow), 1)}%`;
+    const previousCapacity = data.installedCapacityMonthly?.[1];
+    const capacityYoyChange = latestCapacity && previousCapacity
+      ? Number(latestCapacity.totalYoy) - Number(previousCapacity.totalYoy)
+      : null;
+    const capacityMomentumBrief = latestCapacity && capacityYoyChange !== null
+      ? `${String(latestCapacity.month).slice(5)}月总装机同比增速${capacityYoyChange <= 0 ? "降至" : "升至"}${fmt(latestCapacity.totalYoy, 1)}%，较上月${capacityYoyChange <= 0 ? "回落" : "提高"}${fmt(Math.abs(capacityYoyChange), 1)}pct`
+      : "月度装机增速变化等待补充";
+    const weatherBrief = hottestWeatherRows.length && coolestWeatherRow
+      ? `本周气温区域分化：${hottestWeatherRows.map((row) => row.province).join("、")}同比偏热${hottestWeatherRows.map((row) => `${fmt(row.temperature_yoy_c, 1)}°C`).join("、")}，${coolestWeatherRow.province}偏凉${fmt(Math.abs(Number(coolestWeatherRow.temperature_yoy_c)), 1)}°C`
+      : "本周气温区域变化等待更多样本";
+    const positiveHydroByBasin = Object.values(
+      data.hydroWeeklyLatest.reduce((groups, row) => {
+        const yoy = Number(row.inflowYoy);
+        const basin = row.basin || row.river;
+        if (!basin || !Number.isFinite(yoy) || yoy <= 0) return groups;
+        if (!groups[basin]) groups[basin] = { basin, rows: [] };
+        groups[basin].rows.push({ ...row, yoy });
+        return groups;
+      }, {})
+    ).sort((a, b) => {
+      if (b.rows.length !== a.rows.length) return b.rows.length - a.rows.length;
+      const avgA = a.rows.reduce((sum, row) => sum + row.yoy, 0) / a.rows.length;
+      const avgB = b.rows.reduce((sum, row) => sum + row.yoy, 0) / b.rows.length;
+      return avgB - avgA;
+    })[0];
+    const hydroBriefRows = positiveHydroByBasin?.rows.slice(0, 3) || [];
+    const regionalPriceYoyRows = data.regionalPriceYoyLatest || [];
+    const positiveCoastalPriceRows = regionalPriceYoyRows.filter(
+      (row) => ["山东", "广东", "江苏", "浙江", "上海", "福建"].includes(row.province) && Number(row.dayAheadYoy) > 0
+    );
+    const capacityHeadline = latestCapacity && capacityYoyChange < 0 ? "6月装机增速回落" : "月度装机增速出现变化";
+    const weatherHeadline = hottestWeatherRows.some((row) => row.province === "四川") && hottestWeatherRows.some((row) => row.province === "重庆")
+      ? "本周西南偏热"
+      : "本周气温区域分化";
+    const priceHeadline = positiveCoastalPriceRows.length >= 2 ? "东部沿海电价同比上涨" : "区域电价同比出现分化";
+    const hydroHeadline = positiveHydroByBasin?.basin === "大渡河" ? "四川来水同比大增" : "重点流域来水同比改善";
+    setText(
+      "weekly-brief-title",
+      `${capacityHeadline}，${weatherHeadline}，${priceHeadline}，${hydroHeadline}。`
+    );
+    setText("watch-power-title", capacityHeadline);
+    setText("watch-power", latestCapacity && previousCapacity
+      ? `总装机同比 ${pct(latestCapacity.totalYoy)}，较上月回落 ${fmt(Math.abs(capacityYoyChange), 1)}pct；风电同比 ${pct(latestCapacity.windYoy)}，光伏同比 ${pct(latestCapacity.solarYoy)}。`
+      : capacityMomentumBrief);
+    setText("watch-weather-title", weatherHeadline);
+    setText("watch-weather", weatherBrief.replace(/^本周气温区域分化：/, "") + "。");
+    setText("watch-price-title", priceHeadline);
+    setText("watch-price", regionalPriceYoyRows.length
+      ? `最新完整周可比日前样本：${regionalPriceYoyRows.map((row) => `${row.province} ${pct(row.dayAheadYoy)}`).join("、")}；同比样本仅 ${regionalPriceYoyRows.length} 省。当前周 ${latestDayAheadRows.length} 省日前部分样本环比${dayAheadWow >= 0 ? "上涨" : "回落"} ${fmt(Math.abs(dayAheadWow), 1)}%。`
+      : "严格同比样本等待补充。");
+    setText("watch-hydro-title", hydroHeadline);
+    setText("watch-hydro", hydroBriefRows.length
+      ? `最新完整周${positiveHydroByBasin.basin}：${hydroBriefRows.map((row) => `${row.station} ${pct(row.yoy)}`).join("、")}。`
+      : "最新完整周来水未形成明确同比改善流域。");
+    if (hydroRelease) {
+      const missing = hydroRelease.missingDates?.length
+        ? `；缺失 ${hydroRelease.missingDates.map((value) => value.slice(5)).join("、")}`
+        : "";
+      const releaseNote = `W${hydroRelease.isoWeek}${hydroRelease.status === "final" ? "完整" : "临时"}样本 ${hydroRelease.daysCovered}/${hydroRelease.daysExpected} 个观测日${missing}`;
+      const completeHydroDetail = hydroBriefRows.length
+        ? `最新完整周${positiveHydroByBasin.basin}：${hydroBriefRows.map((row) => `${row.station} ${pct(row.yoy)}`).join("、")}`
+        : "最新完整周暂无明确同比改善流域";
+      setText("watch-hydro", `${completeHydroDetail}；${releaseNote}。`);
+    }
+
     const demandEdge = latestPower?.totalYoy === null || latestPower?.totalYoy === undefined
       ? null
       : Number(latestPower.totalYoy);
@@ -513,12 +596,26 @@
   const renderHydroPage = () => {
     const latestWeek = data.hydroWeeklyLatest[0];
     const latestHour = data.hydroHourlyLatest[0];
+    const release = data.hydroWeeklyRelease || null;
+    const releaseRows = release?.rows || [];
     const threeGorges = data.hydroWeeklyLatest.find((row) => row.station === "三峡") || latestWeek;
     const riverQtd = buildRiverQtd();
     const focusQtd = riverQtd.find((row) => row.river === "雅砻江") || riverQtd.find((row) => row.river === "大渡河") || riverQtd[0];
 
     setText("hydro-page-week", weekEndDate(latestWeek));
     setText("hydro-page-week-note", `三峡入库 ${fmt(threeGorges.inflow)} m3/s，同比 ${pct(threeGorges.inflowYoy)}，周度样本 ${data.hydroWeeklyLatest.length} 个`);
+    if (release) {
+      const releaseWeek = `W${release.isoWeek}`;
+      const releaseStatus = release.status === "final" ? "完整" : "临时";
+      const missing = release.missingDates?.length
+        ? `；缺 ${release.missingDates.map((value) => value.slice(5)).join("、")}`
+        : "";
+      setText("hydro-page-week", `${releaseWeek} ${releaseStatus}`);
+      setText(
+        "hydro-page-week-note",
+        `截至 ${release.dataThroughTime.slice(5)}；${release.stationCount}站；${release.daysCovered}/${release.daysExpected} 个观测日${missing}`
+      );
+    }
     setText("hydro-page-hour", latestHour.time.slice(5));
     setText("hydro-page-hour-note", `${latestHour.river} ${latestHour.station} 入库 ${fmt(latestHour.inflow)} m3/s`);
     if (focusQtd) {
@@ -529,15 +626,30 @@
     const freshness = data.freshness || {};
     setText("hydro-freshness-snapshot", data.updatedAt);
     setText("hydro-freshness-week", formatWeekFreshness(freshness.hydroWeekly, latestWeek));
+    if (release) {
+      const releaseStatus = release.status === "final" ? "完整" : "临时";
+      setText("hydro-freshness-latest", `W${release.isoWeek} ${releaseStatus}｜截至 ${release.dataThroughTime.slice(5)}`);
+      const completeSample = data.hydroWeeklyCompleteSample;
+      if (completeSample) {
+        setText("hydro-freshness-week", `W${completeSample.isoWeek}｜截至 ${completeSample.weekEnd.slice(5)}｜${completeSample.stationCount}站`);
+      }
+    }
     setText("hydro-freshness-hour", freshness.hydroHourly || latestHour.time);
 
     const historyRows = data.hydroWeeklyHistory || [];
     const trendSelect = document.getElementById("hydro-trend-station");
-    const trendStations = uniqueSorted(historyRows, "station");
+    const trendStations = [...new Set([
+      ...uniqueSorted(releaseRows, "station"),
+      ...uniqueSorted(historyRows, "station")
+    ])];
     const renderTrendChart = (station) => {
-      const rows = historyRows
+      let rows = historyRows
         .filter((row) => row.station === station)
         .sort((a, b) => String(a.weekStart).localeCompare(String(b.weekStart)));
+      const releaseRow = releaseRows.find((row) => row.station === station);
+      if (releaseRow && !rows.some((row) => row.weekStart === releaseRow.weekStart)) {
+        rows = [...rows, releaseRow].sort((a, b) => String(a.weekStart).localeCompare(String(b.weekStart)));
+      }
       const inflowByWeek = new Map(rows.map((row) => [`${row.isoYear}-${row.isoWeek}`, row.inflow]));
       const inflowYoyRaw = rows.map((row) => {
         if (row.inflowYoy !== null && row.inflowYoy !== undefined) return Number(row.inflowYoy);
@@ -552,12 +664,28 @@
         const clippedValue = Math.max(-yoyAxisMax, Math.min(yoyAxisMax, rawValue));
         return { value: clippedValue, rawValue, clipped: clippedValue !== rawValue };
       });
+      const provisionalValue = (value, row) => row.provisional
+        ? {
+            value,
+            provisional: true,
+            symbol: "emptyCircle",
+            symbolSize: 9,
+            itemStyle: { color: "#ffffff", borderColor: "#445c78", borderWidth: 2 }
+          }
+        : value;
       renderChart("hydro-trend-chart", {
         tooltip: {
           ...tooltipStyle,
           formatter: (params) => {
             const items = Array.isArray(params) ? params : [params];
             const lines = [items[0]?.axisValueLabel || items[0]?.name || ""];
+            const tooltipRow = rows[items[0]?.dataIndex];
+            if (tooltipRow?.provisional) {
+              const missing = tooltipRow.missingDates?.length
+                ? `；缺 ${tooltipRow.missingDates.map((value) => value.slice(5)).join("、")}`
+                : "";
+              lines.push(`临时值：截至 ${tooltipRow.dataThroughTime.slice(5)}；${tooltipRow.daysCovered}/${tooltipRow.daysExpected} 个观测日${missing}`);
+            }
             items.forEach((item) => {
               const isYoy = item.seriesName === "入库同比";
               const rawValue = isYoy && item.data && typeof item.data === "object" ? item.data.rawValue : item.value;
@@ -581,14 +709,17 @@
           { type: "slider", start: 0, end: 100, height: 18, bottom: 18, borderColor: "#d9e2e7", fillerColor: "rgba(96,125,152,.16)" }
         ],
         series: [
-          { name: "入库", type: "line", smooth: true, showSymbol: false, data: rows.map((row) => row.inflow), lineStyle: { width: 2.5 }, areaStyle: { opacity: .08 }, tooltip: { valueFormatter: (value) => `${fmt(value)} m3/s` } },
-          { name: "出库", type: "line", smooth: true, showSymbol: false, data: rows.map((row) => row.outflow), lineStyle: { width: 1.5, type: "dashed" }, tooltip: { valueFormatter: (value) => `${fmt(value)} m3/s` } },
+          { name: "入库", type: "line", smooth: true, showSymbol: rows.some((row) => row.provisional), symbolSize: (value, params) => params.data?.provisional ? 9 : 0, data: rows.map((row) => provisionalValue(row.inflow, row)), lineStyle: { width: 2.5 }, areaStyle: { opacity: .08 }, tooltip: { valueFormatter: (value) => `${fmt(value)} m3/s` } },
+          { name: "出库", type: "line", smooth: true, showSymbol: rows.some((row) => row.provisional), symbolSize: (value, params) => params.data?.provisional ? 9 : 0, data: rows.map((row) => provisionalValue(row.outflow, row)), lineStyle: { width: 1.5, type: "dashed" }, tooltip: { valueFormatter: (value) => `${fmt(value)} m3/s` } },
           { name: "入库同比", type: "line", yAxisIndex: 1, smooth: true, showSymbol: true, symbol: "circle", symbolSize: (value, params) => params.data?.clipped ? 8 : 0, connectNulls: false, data: inflowYoy, itemStyle: { color: "#c85c54" }, lineStyle: { color: "#c85c54", width: 1.8 }, markLine: { silent: true, symbol: "none", label: { show: false }, lineStyle: { color: "rgba(197,166,111,.35)", type: "dashed" }, data: [{ yAxis: 0 }] } }
         ]
       });
     };
     if (trendSelect && trendStations.length) {
-      const preferredTrend = trendStations.includes("三峡") ? "三峡" : trendStations[0];
+      const preferredTrend = trendStations.includes("三峡") ? "三峡"
+        : releaseRows.find((row) => row.station === "二滩")?.station
+        || releaseRows[0]?.station
+        || trendStations[0];
       setSelectOptions(trendSelect, trendStations, preferredTrend);
       trendSelect.addEventListener("change", () => renderTrendChart(trendSelect.value));
       renderTrendChart(preferredTrend);
@@ -816,11 +947,17 @@
     const weeklyBody = document.getElementById("hydro-page-weekly-body");
     const weeklySelect = document.getElementById("hydro-weekly-basin");
     const weeklyNote = document.getElementById("hydro-weekly-basin-note");
-    const weeklyBasins = uniqueSorted(data.hydroWeeklyLatest, "basin");
+    const weeklyRows = releaseRows.length ? releaseRows : data.hydroWeeklyLatest;
+    const weeklyBasins = uniqueSorted(weeklyRows, "basin");
     const renderWeeklyByBasin = (basin) => {
       if (!weeklyBody) return;
-      const rows = data.hydroWeeklyLatest.filter((row) => row.basin === basin);
-      if (weeklyNote) weeklyNote.textContent = `${basin} 共 ${rows.length} 个电站周度快照`;
+      const rows = weeklyRows.filter((row) => row.basin === basin);
+      if (weeklyNote) {
+        const releaseNote = release
+          ? `；W${release.isoWeek}${release.status === "final" ? "完整" : "临时"}，${release.daysCovered}/${release.daysExpected} 个观测日`
+          : "";
+        weeklyNote.textContent = `${basin} 共 ${rows.length} 个电站周度快照${releaseNote}`;
+      }
       weeklyBody.innerHTML = rows.map((row) => `
         <tr>
           <td>${row.station}</td>
@@ -834,7 +971,7 @@
       `).join("");
     };
     if (weeklyBody && weeklySelect) {
-      const preferred = weeklyBasins.includes("长江干流") ? "长江干流" : weeklyBasins[0];
+      const preferred = weeklyBasins.includes("雅砻江") ? "雅砻江" : weeklyBasins[0];
       const selected = setSelectOptions(weeklySelect, weeklyBasins, preferred);
       weeklySelect.addEventListener("change", () => renderWeeklyByBasin(weeklySelect.value));
       renderWeeklyByBasin(selected);
@@ -993,8 +1130,136 @@
     const provinces = [...new Set(data.spotWeeklyHistory.map((row) => row.province))].sort((a, b) => a.localeCompare(b, "zh-Hans-CN"));
     const preferredProvince = provinces.includes("广东") ? "广东" : (latestSpot?.province || provinces[0]);
     const priceChartSelect = document.getElementById("price-chart-province");
+    const priceHistoryTitle = document.getElementById("price-history-title");
+    const priceHistoryDescription = document.getElementById("price-history-description");
+    const priceHistoryStatus = document.getElementById("price-history-status");
+    const priceGrainWeekly = document.getElementById("price-grain-weekly");
+    const priceGrainMonthly = document.getElementById("price-grain-monthly");
+    const priceMonthlyKind = document.getElementById("price-monthly-kind");
+    const priceMonthlySpot = document.getElementById("price-monthly-spot");
+    const priceMonthlyAuction = document.getElementById("price-monthly-auction");
+    const priceMonthlyDetail = document.getElementById("price-monthly-detail");
+    const priceMonthlyDetailTitle = document.getElementById("price-monthly-detail-title");
+    const priceMonthlyDetailPill = document.getElementById("price-monthly-detail-pill");
+    const priceMonthlyDetailNote = document.getElementById("price-monthly-detail-note");
+    const priceMonthlyDetailHead = document.getElementById("price-monthly-detail-head");
+    const priceMonthlyDetailBody = document.getElementById("price-monthly-detail-body");
+    const priceWeeklyHistorySection = document.getElementById("price-weekly-history-section");
+    const monthlySpotProvinces = [...new Set((data.spotMonthlyHistory || []).map((row) => row.province))]
+      .sort((a, b) => a.localeCompare(b, "zh-Hans-CN"));
+    const auctionProvinces = [...new Set((data.centralizedAuctionHistory || []).map((row) => row.province))]
+      .sort((a, b) => a.localeCompare(b, "zh-Hans-CN"));
+    let priceGrain = "weekly";
+    let monthlyPriceKind = "spot";
 
     const renderPriceHistoryChart = (province) => {
+      if (priceGrain === "monthly" && monthlyPriceKind === "auction") {
+        const rows = (data.centralizedAuctionHistory || [])
+          .filter((row) => row.province === province)
+          .sort((a, b) => String(a.month).localeCompare(String(b.month)));
+        const latest = rows.at(-1);
+        const globalLatest = data.freshness?.centralizedAuctionMonthly;
+        if (priceHistoryTitle) priceHistoryTitle.textContent = "分省月度集中竞价";
+        if (priceHistoryDescription) priceHistoryDescription.textContent = "加权成交价使用左轴，成交电量使用右轴；各省披露月份不齐，不做跨省最新值排名";
+        if (priceHistoryStatus) {
+          const stale = latest && globalLatest && latest.month < globalLatest ? `；较全库最新 ${globalLatest} 滞后` : "";
+          priceHistoryStatus.textContent = latest
+            ? `${province}最新 ${latest.month}：${fmt(latest.weightedPrice, 2)} 元/MWh，成交量 ${latest.volumeNeedsReview ? "待核实" : `${fmt(latest.volumeYiKwh, 2)} 亿kWh`}${stale}`
+            : `${province}暂无月度集中竞价数据`;
+        }
+        renderChart("price-history-chart", {
+          tooltip: {
+            ...tooltipStyle,
+            formatter: (params) => {
+              const items = Array.isArray(params) ? params : [params];
+              const row = rows[items[0]?.dataIndex];
+              if (!row) return "";
+              return [
+                `<strong>${row.province} ${row.month}</strong>`,
+                `加权成交价：${fmt(row.weightedPrice, 2)} 元/MWh`,
+                `成交电量：${row.volumeNeedsReview ? `${fmt(row.volumeYiKwh, 6)} 亿kWh（待核实）` : `${fmt(row.volumeYiKwh, 2)} 亿kWh`}`,
+                `环比：${pct(row.priceMom)}；同比：${pct(row.priceYoy)}`,
+                `来源：${row.source}`
+              ].join("<br>");
+            }
+          },
+          legend: { top: 12, right: 22, textStyle: { color: "#74808a", fontSize: 11 } },
+          grid: { left: 64, right: 72, top: 58, bottom: 72 },
+          xAxis: { type: "category", boundaryGap: true, data: rows.map((row) => row.month), ...axisStyle },
+          yAxis: [
+            { type: "value", name: "元/MWh", nameTextStyle: { color: "#74808a" }, scale: true, ...axisStyle },
+            { type: "value", name: "亿kWh", position: "right", nameTextStyle: { color: "#c5a66f" }, scale: true, ...axisStyle, splitLine: { show: false } }
+          ],
+          dataZoom: [
+            { type: "inside", start: 0, end: 100 },
+            { type: "slider", height: 18, bottom: 18, borderColor: "#d9e2e7", fillerColor: "rgba(60,64,91,.14)" }
+          ],
+          series: [
+            { name: "加权成交价", type: "line", smooth: true, showSymbol: false, data: rows.map((row) => row.weightedPrice), lineStyle: { width: 2.6 }, areaStyle: { opacity: .06 } },
+            { name: "成交电量", type: "bar", yAxisIndex: 1, barMaxWidth: 18, data: rows.map((row) => row.volumeYiKwh), itemStyle: { color: "rgba(197,166,111,.38)", borderRadius: [4, 4, 0, 0] } }
+          ]
+        });
+        return;
+      }
+
+      if (priceGrain === "monthly") {
+        const rows = (data.spotMonthlyHistory || [])
+          .filter((row) => row.province === province)
+          .sort((a, b) => String(a.month).localeCompare(String(b.month)));
+        const latest = rows.at(-1);
+        const yoyRaw = rows.map((row) => toPctNumber(row.spotYoy));
+        const validYoy = yoyRaw.filter((value) => value !== null);
+        const yoyAxisMax = Math.min(300, Math.max(50, Math.ceil((Math.max(...validYoy.map((value) => Math.abs(value)), 50) * 1.1) / 25) * 25));
+        const yoyData = yoyRaw.map((rawValue) => {
+          if (rawValue === null) return null;
+          const clippedValue = Math.max(-yoyAxisMax, Math.min(yoyAxisMax, rawValue));
+          return { value: clippedValue, rawValue, clipped: clippedValue !== rawValue };
+        });
+        if (priceHistoryTitle) priceHistoryTitle.textContent = "分省月度现货均价（实时）";
+        if (priceHistoryDescription) priceHistoryDescription.textContent = "日度价格优先，缺失日期用覆盖该日的周均价补齐；当前月和覆盖不足月份均标记为临时";
+        if (priceHistoryStatus) {
+          priceHistoryStatus.textContent = latest
+            ? `${province} ${latest.month}${latest.provisional ? " 临时" : " 完整"}：${fmt(latest.monthlyAvg, 2)} 元/MWh；覆盖 ${latest.validDays}/${latest.expectedDays} 天（${fmt(latest.coveragePct, 1)}%）；${latest.calculationBasis}；截至 ${latest.dataThrough}`
+            : `${province}暂无月度现货数据`;
+        }
+        renderChart("price-history-chart", {
+          tooltip: {
+            ...tooltipStyle,
+            formatter: (params) => {
+              const items = Array.isArray(params) ? params : [params];
+              const row = rows[items[0]?.dataIndex];
+              if (!row) return "";
+              return [
+                `<strong>${row.province} ${row.month}${row.provisional ? "（临时）" : ""}</strong>`,
+                `月度现货均价：${fmt(row.monthlyAvg, 2)} 元/MWh`,
+                `环比：${pct(row.spotMom)}；同比：${pct(row.spotYoy)}`,
+                `覆盖：${row.validDays}/${row.expectedDays} 天（${fmt(row.coveragePct, 1)}%）`,
+                `日度 ${row.dailyDays} 天；周度补缺 ${row.weeklyFallbackDays} 天`,
+                `口径：${row.calculationBasis}`,
+                `来源：${row.sources.join("、")}`
+              ].join("<br>");
+            }
+          },
+          legend: { top: 12, right: 22, textStyle: { color: "#74808a", fontSize: 11 } },
+          grid: { left: 64, right: 68, top: 58, bottom: 72 },
+          xAxis: { type: "category", boundaryGap: true, data: rows.map((row) => row.month), ...axisStyle },
+          yAxis: [
+            { type: "value", name: "元/MWh", nameTextStyle: { color: "#74808a" }, scale: true, ...axisStyle },
+            { type: "value", name: "同比", position: "right", min: -yoyAxisMax, max: yoyAxisMax, nameTextStyle: { color: "#c85c54" }, ...axisStyle, axisLabel: { color: "#c85c54", fontSize: 11, formatter: "{value}%" }, splitLine: { show: false } }
+          ],
+          dataZoom: [
+            { type: "inside", start: 0, end: 100 },
+            { type: "slider", height: 18, bottom: 18, borderColor: "#d9e2e7", fillerColor: "rgba(60,64,91,.14)" }
+          ],
+          series: [
+            { name: "月度现货均价", type: "line", smooth: true, showSymbol: false, data: rows.map((row) => row.monthlyAvg), lineStyle: { width: 2.5 }, areaStyle: { opacity: .08 } },
+            { name: "煤电基准", type: "line", smooth: false, showSymbol: false, data: rows.map((row) => row.coalBenchmark), lineStyle: { width: 1.4, type: "dashed", color: "#74808a" }, itemStyle: { color: "#74808a" } },
+            { name: "同比", type: "bar", yAxisIndex: 1, barMaxWidth: 14, data: yoyData, itemStyle: { color: "rgba(197,166,111,.32)", borderRadius: [3, 3, 0, 0] } }
+          ]
+        });
+        return;
+      }
+
       const rows = data.spotWeeklyHistory
         .filter((row) => row.province === province)
         .sort((a, b) => String(a.weekStart).localeCompare(String(b.weekStart)));
@@ -1006,6 +1271,14 @@
         const clippedValue = Math.max(-yoyAxisMax, Math.min(yoyAxisMax, rawValue));
         return { value: clippedValue, rawValue, clipped: clippedValue !== rawValue };
       });
+      if (priceHistoryTitle) priceHistoryTitle.textContent = "分省现货电价走势与同比";
+      if (priceHistoryDescription) priceHistoryDescription.textContent = "现货均价与煤电基准使用左轴，同比使用右侧百分比轴";
+      if (priceHistoryStatus) {
+        const latest = rows.at(-1);
+        priceHistoryStatus.textContent = latest
+          ? `${province}最新周截至 ${weekEndDate(latest)}：${fmt(latest.spotAvg, 1)} 元/MWh；来源 ${latest.source}`
+          : `${province}暂无周度现货数据`;
+      }
       renderChart("price-history-chart", {
         tooltip: {
           ...tooltipStyle,
@@ -1116,22 +1389,132 @@
       if (spotHistoryToggle) spotHistoryToggle.textContent = spotHistoryExpanded ? "收起" : `展开全部 ${rows.length}`;
     };
 
+    const renderMonthlyDetail = (province) => {
+      if (!priceMonthlyDetailBody || priceGrain !== "monthly") return;
+      if (monthlyPriceKind === "auction") {
+        const rows = (data.centralizedAuctionHistory || [])
+          .filter((row) => row.province === province)
+          .sort((a, b) => String(b.month).localeCompare(String(a.month)));
+        if (priceMonthlyDetailTitle) priceMonthlyDetailTitle.textContent = "月度集中竞价明细";
+        if (priceMonthlyDetailPill) priceMonthlyDetailPill.textContent = "公开披露口径";
+        if (priceMonthlyDetailNote) {
+          const latest = rows[0];
+          priceMonthlyDetailNote.textContent = latest
+            ? `${province}共 ${rows.length} 个月，最新 ${latest.month}；不同省份披露月份不齐，不使用各省最新值做横向排名。`
+            : `${province}暂无集中竞价数据`;
+        }
+        if (priceMonthlyDetailHead) {
+          priceMonthlyDetailHead.innerHTML = "<th>月份</th><th>加权成交价</th><th>成交电量</th><th>环比</th><th>同比</th><th>数据状态</th>";
+        }
+        priceMonthlyDetailBody.innerHTML = rows.map((row) => `
+          <tr>
+            <td>${row.month}</td>
+            <td>${fmt(row.weightedPrice, 2)} 元/MWh</td>
+            <td>${row.volumeNeedsReview ? `${fmt(row.volumeYiKwh, 6)}（待核实）` : `${fmt(row.volumeYiKwh, 2)} 亿kWh`}</td>
+            <td>${pct(row.priceMom)}</td>
+            <td>${pct(row.priceYoy)}</td>
+            <td>${row.weightedPrice === null ? "价格缺失" : row.volumeNeedsReview ? "电量待核实" : "已披露"}</td>
+          </tr>
+        `).join("");
+        return;
+      }
+
+      const rows = (data.spotMonthlyHistory || [])
+        .filter((row) => row.province === province)
+        .sort((a, b) => String(b.month).localeCompare(String(a.month)));
+      if (priceMonthlyDetailTitle) priceMonthlyDetailTitle.textContent = "月度现货均价明细";
+      if (priceMonthlyDetailPill) priceMonthlyDetailPill.textContent = "日度优先、周度补缺";
+      if (priceMonthlyDetailNote) {
+        const latest = rows[0];
+        priceMonthlyDetailNote.textContent = latest
+          ? `${province}共 ${rows.length} 个月；最新 ${latest.month} 覆盖 ${latest.validDays}/${latest.expectedDays} 天，${latest.provisional ? "当前为临时月均价" : "当前为完整月均价"}。`
+          : `${province}暂无月度现货数据`;
+      }
+      if (priceMonthlyDetailHead) {
+        priceMonthlyDetailHead.innerHTML = "<th>月份</th><th>月度现货均价</th><th>环比</th><th>同比</th><th>覆盖</th><th>计算口径</th><th>来源</th>";
+      }
+      priceMonthlyDetailBody.innerHTML = rows.map((row) => `
+        <tr>
+          <td>${row.month}${row.provisional ? " 临时" : ""}</td>
+          <td>${fmt(row.monthlyAvg, 2)} 元/MWh</td>
+          <td>${pct(row.spotMom)}</td>
+          <td>${pct(row.spotYoy)}</td>
+          <td>${row.validDays}/${row.expectedDays} 天（${fmt(row.coveragePct, 1)}%）</td>
+          <td>${row.calculationBasis}</td>
+          <td>${row.sources.join("、")}</td>
+        </tr>
+      `).join("");
+    };
+
+    const setPriceButtonState = (button, active) => {
+      if (!button) return;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", active ? "true" : "false");
+    };
+
+    const activePriceProvinces = () => {
+      if (priceGrain === "monthly" && monthlyPriceKind === "auction") return auctionProvinces;
+      if (priceGrain === "monthly") return monthlySpotProvinces;
+      return provinces;
+    };
+
+    const refreshPriceView = (preferred) => {
+      const options = activePriceProvinces();
+      const fallback = options.includes(preferred) ? preferred : options.includes("广东") ? "广东" : options[0];
+      if (priceChartSelect) {
+        priceChartSelect.innerHTML = options.map((province) => `<option value="${province}">${province}</option>`).join("");
+        priceChartSelect.value = fallback || "";
+      }
+      setPriceButtonState(priceGrainWeekly, priceGrain === "weekly");
+      setPriceButtonState(priceGrainMonthly, priceGrain === "monthly");
+      setPriceButtonState(priceMonthlySpot, monthlyPriceKind === "spot");
+      setPriceButtonState(priceMonthlyAuction, monthlyPriceKind === "auction");
+      priceMonthlyKind?.classList.toggle("is-hidden", priceGrain !== "monthly");
+      priceMonthlyDetail?.classList.toggle("is-hidden", priceGrain !== "monthly");
+      priceWeeklyHistorySection?.classList.toggle("is-hidden", priceGrain !== "weekly");
+      if (fallback) {
+        renderPriceHistoryChart(fallback);
+        renderMonthlyDetail(fallback);
+      }
+    };
+
     if (provinceSelect && weeklyBody && data.spotWeeklyHistory) {
       provinceSelect.innerHTML = provinces.map((province) => `<option value="${province}">${province}</option>`).join("");
       provinceSelect.value = preferredProvince;
-      if (priceChartSelect) {
-        priceChartSelect.innerHTML = provinces.map((province) => `<option value="${province}">${province}</option>`).join("");
-        priceChartSelect.value = preferredProvince;
-        priceChartSelect.addEventListener("change", () => {
-          provinceSelect.value = priceChartSelect.value;
-          renderSpotHistory(priceChartSelect.value);
-          renderPriceHistoryChart(priceChartSelect.value);
-        });
-      }
+      priceChartSelect?.addEventListener("change", () => {
+        const province = priceChartSelect.value;
+        if (priceGrain !== "monthly" || monthlyPriceKind === "spot") {
+          if (provinces.includes(province)) {
+            provinceSelect.value = province;
+            renderSpotHistory(province);
+          }
+        }
+        renderPriceHistoryChart(province);
+        renderMonthlyDetail(province);
+      });
       provinceSelect.addEventListener("change", () => {
-        if (priceChartSelect) priceChartSelect.value = provinceSelect.value;
+        if (priceChartSelect && !(priceGrain === "monthly" && monthlyPriceKind === "auction")) {
+          priceChartSelect.value = provinceSelect.value;
+          renderPriceHistoryChart(provinceSelect.value);
+          renderMonthlyDetail(provinceSelect.value);
+        }
         renderSpotHistory(provinceSelect.value);
-        renderPriceHistoryChart(provinceSelect.value);
+      });
+      priceGrainWeekly?.addEventListener("click", () => {
+        priceGrain = "weekly";
+        refreshPriceView(provinceSelect.value);
+      });
+      priceGrainMonthly?.addEventListener("click", () => {
+        priceGrain = "monthly";
+        refreshPriceView(priceChartSelect?.value || preferredProvince);
+      });
+      priceMonthlySpot?.addEventListener("click", () => {
+        monthlyPriceKind = "spot";
+        refreshPriceView(priceChartSelect?.value || preferredProvince);
+      });
+      priceMonthlyAuction?.addEventListener("click", () => {
+        monthlyPriceKind = "auction";
+        refreshPriceView(priceChartSelect?.value || preferredProvince);
       });
       if (spotHistoryToggle) {
         spotHistoryToggle.addEventListener("click", () => {
@@ -1140,7 +1523,7 @@
         });
       }
       renderSpotHistory(provinceSelect.value);
-      renderPriceHistoryChart(provinceSelect.value);
+      refreshPriceView(preferredProvince);
     }
 
     const dayAheadWeeklySelect = document.getElementById("dayahead-history-province");
@@ -2067,6 +2450,8 @@
     ]);
     setupPageRange("price-history-range", "workbench-range-price", [
       { key: "spotWeeklyHistory", field: "weekStart" },
+      { key: "spotMonthlyHistory", field: "month" },
+      { key: "centralizedAuctionHistory", field: "month" },
       { key: "proxyPurchaseHistory", field: "month" },
       { key: "systemFeeHistory", field: "month" },
       { key: "dayAheadDailyHistory", field: "date" },

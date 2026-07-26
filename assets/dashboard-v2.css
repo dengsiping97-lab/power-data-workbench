@@ -443,6 +443,18 @@ main {
   letter-spacing: -0.025em;
 }
 
+#weekly-brief-title .pct-positive,
+#weekly-brief-title .pct-negative,
+#weekly-brief-title .pct-neutral {
+  color: inherit !important;
+}
+
+.hero-watch .pct-positive,
+.hero-watch .pct-negative,
+.hero-watch .pct-neutral {
+  color: inherit !important;
+}
+
 .hero-brief p {
   position: relative;
   z-index: 1;
@@ -606,6 +618,51 @@ main {
 .chart-head h2 { margin: 0 0 5px; font-size: 17px; }
 .chart-head p { margin: 0; color: var(--ink-500); font-size: 12px; }
 .chart-head .toolbar { margin: 0; }
+.price-view-toolbar {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.segmented-control {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: #f2f5f7;
+}
+.segment {
+  min-height: 30px;
+  padding: 6px 11px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-500);
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: none;
+}
+.segment.active {
+  background: #fff;
+  color: var(--accent);
+  box-shadow: 0 2px 8px rgba(57, 78, 92, 0.12);
+}
+.is-hidden {
+  display: none !important;
+}
+.price-view-status {
+  margin: 12px 22px 0;
+  padding: 9px 12px;
+  border-left: 3px solid #94aabd;
+  border-radius: 6px;
+  background: #f3f6f8;
+  color: var(--ink-500);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.price-monthly-note {
+  margin: 0 0 12px;
+  line-height: 1.55;
+}
 .chart-head .topic-link {
   display: inline-flex;
   align-items: center;
@@ -1127,6 +1184,18 @@ tbody tr:hover { background: #eef3f6; }
     width: 100%;
     flex-wrap: wrap;
     align-items: flex-start;
+  }
+  .price-view-toolbar {
+    align-items: stretch;
+  }
+  .segmented-control {
+    width: 100%;
+  }
+  .segment {
+    flex: 1;
+  }
+  .price-view-status {
+    margin: 10px 14px 0;
   }
   .chart-head .topic-link,
   .topic-link,

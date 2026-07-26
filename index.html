@@ -491,8 +491,8 @@
       h1 { font-size: 24px; }
     }
   </style>
-  <link rel="stylesheet" href="assets/dashboard-v2.css?v=20260719-four-metrics-2">
-<link rel="stylesheet" href="assets/access-gate.css?v=20260716-1"><script src="assets/access-gate.js?v=20260721-loading-1"></script>
+  <link rel="stylesheet" href="assets/dashboard-v2.css?v=20260726-weekly-brief-4">
+  <link rel="stylesheet" href="assets/access-gate.css?v=20260716-1"><script src="assets/access-gate.js?v=20260726-gate-1"></script>
 </head>
 <body>
   <div class="app">
@@ -504,6 +504,7 @@
         <a href="hydro.html">水电跟踪</a>
         <a href="weather.html">负荷气象</a>
         <a href="price.html">电价与市场</a>
+        <a href="coal.html">煤炭供需</a>
         <a href="consumption.html">新能源消纳</a>
         <a href="power.html">电力供需</a>
         <a href="company-generation.html">公司电量</a>
@@ -528,7 +529,7 @@
       <div class="hero-v2">
         <div class="hero-brief">
           <div class="eyebrow">WEEKLY BRIEF</div>
-          <h2 id="weekly-brief-title">白鹤滩、锦屏一级来水同比改善，本周日前电价小幅上行，河南、上海、浙江居前</h2>
+          <h2 id="weekly-brief-title">6月装机增速回落，本周西南偏热，东部沿海电价同比上涨，四川来水同比大增。</h2>
           <div class="hero-meta" aria-label="数据新鲜度">
             <span class="hero-meta-label">数据更新</span>
             <div class="freshness-strip">
@@ -547,15 +548,19 @@
           <div class="watch-list">
             <div class="watch-item">
               <span class="watch-index">01</span>
-              <div><strong id="watch-hydro-title">来水数据摘要</strong><p id="watch-hydro">正在总结本周来水数据。</p></div>
+              <div><strong id="watch-power-title">6月装机增速回落</strong><p id="watch-power">总装机同比10.8%，较上月回落0.2pct；风电同比18.5%，光伏同比15.8%。</p></div>
             </div>
             <div class="watch-item">
               <span class="watch-index">02</span>
-              <div><strong id="watch-price-title">电价数据摘要</strong><p id="watch-price">正在总结最新电价数据。</p></div>
+              <div><strong id="watch-weather-title">本周西南偏热</strong><p id="watch-weather">四川、重庆同比偏热5.8°C、5.4°C，安徽偏凉3.5°C。</p></div>
             </div>
             <div class="watch-item">
               <span class="watch-index">03</span>
-              <div><strong id="watch-power-title">供需数据摘要</strong><p id="watch-power">正在总结最新供需数据。</p></div>
+              <div><strong id="watch-price-title">东部沿海电价同比上涨</strong><p id="watch-price">最新完整周可比日前样本：山东+40.2%、广东+4.5%、山西-19.3%；同比样本仅3省。当前周21省日前部分样本环比回落11.7%。</p></div>
+            </div>
+            <div class="watch-item">
+              <span class="watch-index">04</span>
+              <div><strong id="watch-hydro-title">四川来水同比大增</strong><p id="watch-hydro">最新完整周大渡河：大岗山+15%、猴子岩+28%、瀑布沟+24%；W30仍为临时样本。</p></div>
             </div>
           </div>
         </div>
@@ -569,8 +574,8 @@
         </a>
         <a class="metric" href="price.html">
           <div class="label">电价</div>
-          <div class="value warn" id="metric-spot">287</div>
-          <div class="note" id="metric-spot-note">最新电价数据截至 20260718，单位元/MWh</div>
+          <div class="value warn" id="metric-spot">289</div>
+          <div class="note" id="metric-spot-note">最新电价数据截至 2026-07-25，单位元/MWh</div>
         </a>
         <a class="metric" href="consumption.html">
           <div class="label">新能源消纳</div>
@@ -605,10 +610,10 @@
 
     </main>
   </div>
-  <script src="assets/consumption-data.js?v=20260719-1"></script>
-  <script src="assets/workbench-data.js?v=20260720-price-1"></script>
-  <script src="assets/weather-data.js"></script>
+  <script src="assets/consumption-data.js?v=20260726-local-2"></script>
+  <script src="assets/workbench-data.js?v=20260726-local-3"></script>
+  <script src="assets/weather-data.js?v=20260726-w30-2"></script>
   <script src="assets/echarts-loader.js?v=20260721-1"></script>
-  <script src="assets/app.js?v=20260719-weekly-brief-3"></script>
+  <script src="assets/app.js?v=20260726-weekly-brief-8"></script>
 </body>
 </html>

@@ -76,6 +76,8 @@ addMonthlyYoy("systemFeeHistory", "total", "totalYoy");
 
 recordFilter("hydroWeeklyHistory", "weekStart");
 recordFilter("spotWeeklyHistory", "weekStart");
+recordFilter("spotMonthlyHistory", "month", true);
+recordFilter("centralizedAuctionHistory", "month", true);
 recordFilter("proxyPurchaseHistory", "month", true);
 recordFilter("systemFeeHistory", "month", true);
 recordFilter("powerConsumptionMonthly", "month", true);
@@ -86,6 +88,10 @@ recordFilter("provinceInstalledCapacityAnnual", "period");
 recordFilter("provincePowerMonthly", "month", true);
 recordFilter("dayAheadDailyHistory", "date");
 recordFilter("dayAheadWeeklyHistory", "weekStart");
+workbench.powerConsumptionCumulativeWind = (workbench.powerConsumptionCumulativeWind || []).map((row) => {
+  const { indicatorCodes, ...publicRow } = row;
+  return publicRow;
+});
 workbench.publicWindow = { label: "滚动近两年", cutoff, asOf };
 writeWindowValue(workbenchPath, "WORKBENCH_DATA", workbench);
 

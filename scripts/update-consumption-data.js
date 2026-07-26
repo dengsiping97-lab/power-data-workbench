@@ -96,6 +96,20 @@ for (const row of nationalSource.filter((item) => item.period >= cutoffMonth)) {
 }
 const nationalOperations = [...operationsByMonth.values()].sort((a, b) => a.month.localeCompare(b.month));
 
+for (const row of workbench.installedCapacityMonthly || []) {
+  const month = String(row.month || "").slice(0, 7);
+  if (!month || month < cutoffMonth) continue;
+  const target = operationsByMonth.get(month) || { month };
+  target.windCapacity = numberOrNull(row.wind);
+  target.solarCapacity = numberOrNull(row.solar);
+  operationsByMonth.set(month, target);
+}
+nationalOperations.splice(
+  0,
+  nationalOperations.length,
+  ...[...operationsByMonth.values()].sort((a, b) => a.month.localeCompare(b.month))
+);
+
 const comparisonYears = [2024, 2025, 2026];
 const utilizationHoursComparison = comparisonYears.map((year) => {
   const result = { year, wind: Array(12).fill(null), solar: Array(12).fill(null) };
@@ -112,7 +126,11 @@ const utilizationHoursComparison = comparisonYears.map((year) => {
 const monthRatePeriod = latestPeriod(utilizationSource, (row) => row.wind_month_pct !== "" || row.solar_month_pct !== "");
 const cumulativeRatePeriod = latestPeriod(utilizationSource, (row) => row.wind_cumulative_pct !== "" || row.solar_cumulative_pct !== "");
 const generationPeriod = latestPeriod(nationalSource, (row) => row.indicator === "generation");
-const capacityPeriod = latestPeriod(nationalSource, (row) => row.indicator === "installed_capacity");
+const capacityPeriod = (workbench.installedCapacityMonthly || [])
+  .map((row) => String(row.month || "").slice(0, 7))
+  .filter(Boolean)
+  .sort()
+  .at(-1) || null;
 const utilizationHoursPeriod = latestPeriod(nationalSource, (row) => row.indicator === "utilization_hours");
 
 const regionCount = new Set(utilization.map((row) => row.region)).size;

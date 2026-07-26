@@ -22,8 +22,7 @@ workbench.powerConsumptionCumulativeWind = months.map((month, index) => ({
   secondary: values.secondary[index],
   tertiary: values.tertiary[index],
   residential: values.residential[index],
-  dataSource: "Wind EDB / 国家能源局",
-  indicatorCodes: "S0048389/S0048390/S0048391/S0048392/S0048393"
+  dataSource: "Wind EDB / 国家能源局"
 }));
 fs.writeFileSync(file, `window.WORKBENCH_DATA = ${JSON.stringify(workbench, null, 4)};\n`, "utf8");
 console.log(JSON.stringify({ rows: workbench.powerConsumptionCumulativeWind.length, latest: workbench.powerConsumptionCumulativeWind.at(-1) }, null, 2));

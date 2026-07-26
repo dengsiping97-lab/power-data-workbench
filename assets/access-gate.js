@@ -3,6 +3,19 @@
   const PASSWORD_HASH = "dc0827d04c287bc86f24fe745b01e4e0e0a806d5a5e46c9f651dfbb9846238f2";
   document.documentElement.classList.add("access-pending");
 
+  const readSession = () => {
+    try { return sessionStorage.getItem(SESSION_KEY); }
+    catch { return null; }
+  };
+  const writeSession = (value) => {
+    try { sessionStorage.setItem(SESSION_KEY, value); }
+    catch { /* file:// and privacy modes may block storage */ }
+  };
+  const clearSession = () => {
+    try { sessionStorage.removeItem(SESSION_KEY); }
+    catch { /* keep logout usable even when storage is unavailable */ }
+  };
+
   const digest = async (value) => {
     const bytes = new TextEncoder().encode(value);
     const hash = await crypto.subtle.digest("SHA-256", bytes);
@@ -18,7 +31,7 @@
     logout.type = "button";
     logout.textContent = "退出访问";
     logout.addEventListener("click", () => {
-      sessionStorage.removeItem(SESSION_KEY);
+      clearSession();
       location.reload();
     });
     document.body.appendChild(logout);
@@ -31,7 +44,7 @@
   };
 
   const mountGate = () => {
-    if (sessionStorage.getItem(SESSION_KEY) === PASSWORD_HASH) {
+    if (readSession() === PASSWORD_HASH) {
       unlock();
       return;
     }
@@ -65,7 +78,7 @@
         input.select();
         return;
       }
-      sessionStorage.setItem(SESSION_KEY, PASSWORD_HASH);
+      writeSession(PASSWORD_HASH);
       unlock();
     });
   };

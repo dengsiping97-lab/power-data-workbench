@@ -57,6 +57,11 @@ function numberOrNull(value) {
   return Number.isFinite(number) ? number : null;
 }
 
+function percentOrNull(value) {
+  if (value === null || value === undefined || String(value).trim() === "") return null;
+  return numberOrNull(String(value).replace("%", "").replace("+", "").trim());
+}
+
 function shanghaiDate() {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: "Asia/Shanghai",
@@ -71,6 +76,37 @@ function shanghaiDate() {
 function percentChange(current, previous) {
   if (!Number.isFinite(current) || !Number.isFinite(previous) || previous === 0) return null;
   return Number(((current / previous - 1) * 100).toFixed(1));
+}
+
+function shiftMonth(month, offset) {
+  const [year, monthNumber] = String(month).split("-").map(Number);
+  const date = new Date(Date.UTC(year, monthNumber - 1 + offset, 1));
+  return date.toISOString().slice(0, 7);
+}
+
+function daysInMonth(month) {
+  const [year, monthNumber] = String(month).split("-").map(Number);
+  return new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+}
+
+function eachDate(start, end) {
+  const dates = [];
+  const cursor = new Date(`${start}T00:00:00Z`);
+  const last = new Date(`${end}T00:00:00Z`);
+  while (cursor <= last) {
+    dates.push(cursor.toISOString().slice(0, 10));
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  return dates;
+}
+
+function priceToYuanMwh(row) {
+  const raw = numberOrNull(row.value_raw);
+  if (raw === null) return null;
+  const unit = String(row.unit_raw || "");
+  if (unit.includes("厘/kWh")) return raw * 10;
+  if (unit.includes("元/kWh")) return raw * 1000;
+  return raw;
 }
 
 function loadSnapshot() {
@@ -111,7 +147,7 @@ const ifindRows = readCsv("现货iFind_周度.csv");
 const ifindYoy = new Map();
 ifindRows.forEach((row) => {
   const key = `${row.province}|${row.week_start}`;
-  ifindYoy.set(key, numberOrNull(row.rt_yoy));
+  ifindYoy.set(key, percentOrNull(row.rt_yoy));
   const value = numberOrNull(row.rt_avg);
   if (value === null) return;
   putRealtime({
@@ -121,11 +157,28 @@ ifindRows.forEach((row) => {
     weekStart: row.week_start,
     weekEnd: row.week_end,
     spotAvg: value,
-    spotYoy: numberOrNull(row.rt_yoy),
+    spotYoy: percentOrNull(row.rt_yoy),
     source: "iFind实时均价",
     priority: 3
   });
 });
+const latestRegionalPriceYoyWeek = ifindRows
+  .filter((row) => percentOrNull(row.da_yoy) !== null)
+  .reduce((latest, row) => row.week_start > latest ? row.week_start : latest, "");
+const regionalPriceYoyLatest = ifindRows
+  .filter((row) => row.week_start === latestRegionalPriceYoyWeek && percentOrNull(row.da_yoy) !== null)
+  .map((row) => ({
+    province: row.province,
+    isoYear: Number(row.iso_year),
+    isoWeek: Number(row.iso_week),
+    weekStart: row.week_start,
+    weekEnd: row.week_end,
+    dayAheadAvg: numberOrNull(row.da_avg),
+    dayAheadYoy: percentOrNull(row.da_yoy),
+    nDays: Number(row.n_days),
+    source: "iFind日前均价"
+  }))
+  .sort((a, b) => Number(b.dayAheadYoy) - Number(a.dayAheadYoy));
 
 readCsv("现货四川_日均价_周度.csv").forEach((row) => {
   const value = numberOrNull(row.avg);
@@ -176,6 +229,148 @@ const spotWeeklyLatest = [...realtimeGroups.keys()]
   .map((province) => spotWeeklyHistory.find((row) => row.province === province))
   .sort((a, b) => b.weekEnd.localeCompare(a.weekEnd) || b.spotAvg - a.spotAvg);
 
+const realtimeDailyByKey = new Map();
+const putRealtimeDaily = (row) => {
+  if (!row.date || !row.province || !Number.isFinite(row.spotAvg)) return;
+  const key = `${row.province}|${row.date}`;
+  const previous = realtimeDailyByKey.get(key);
+  if (!previous || row.priority >= previous.priority) realtimeDailyByKey.set(key, row);
+};
+
+readCsv("现货实时_日度.csv").forEach((row) => putRealtimeDaily({
+  date: row.date,
+  province: row.province,
+  spotAvg: priceToYuanMwh(row),
+  source: `现货实时日度-${row.source || "公开源"}`,
+  priority: 2
+}));
+
+readCsv("现货iFind_日度.csv").forEach((row) => putRealtimeDaily({
+  date: row.date,
+  province: row.province,
+  spotAvg: numberOrNull(row.realtime),
+  source: "iFind实时日度",
+  priority: 3
+}));
+
+[
+  ["现货四川_日均价_日度.csv", "四川", "price_yuan_mwh", "四川现货日度"],
+  ["现货安徽_日度.csv", "安徽", "realtime_weighted", "安徽交易中心实时日度"],
+  ["现货江苏_日度.csv", "江苏", "realtime_weighted", "江苏交易中心实时日度"],
+  ["现货陕西_日度.csv", "陕西", "rt_all", "陕西交易中心实时整体日度"]
+].forEach(([file, province, field, source]) => {
+  readCsv(file).forEach((row) => putRealtimeDaily({
+    date: row.date,
+    province,
+    spotAvg: numberOrNull(row[field]),
+    source,
+    priority: 4
+  }));
+});
+
+const currentDate = shanghaiDate();
+const currentMonth = currentDate.slice(0, 7);
+const monthlySpotBuckets = new Map();
+const getMonthlySpotBucket = (province, month) => {
+  const key = `${province}|${month}`;
+  if (!monthlySpotBuckets.has(key)) {
+    monthlySpotBuckets.set(key, {
+      province,
+      month,
+      values: new Map()
+    });
+  }
+  return monthlySpotBuckets.get(key);
+};
+
+[...realtimeDailyByKey.values()].forEach((row) => {
+  const bucket = getMonthlySpotBucket(row.province, row.date.slice(0, 7));
+  bucket.values.set(row.date, {
+    value: row.spotAvg,
+    source: row.source,
+    basis: "daily"
+  });
+});
+
+spotWeeklyHistory.forEach((row) => {
+  eachDate(row.weekStart, row.weekEnd).forEach((date) => {
+    if (date > currentDate) return;
+    const bucket = getMonthlySpotBucket(row.province, date.slice(0, 7));
+    if (bucket.values.has(date)) return;
+    bucket.values.set(date, {
+      value: row.spotAvg,
+      source: row.source,
+      basis: "weekly"
+    });
+  });
+});
+
+const spotMonthlyHistory = [...monthlySpotBuckets.values()]
+  .map((bucket) => {
+    const observations = [...bucket.values.entries()].sort(([a], [b]) => a.localeCompare(b));
+    const dailyDays = observations.filter(([, row]) => row.basis === "daily").length;
+    const weeklyFallbackDays = observations.length - dailyDays;
+    const expectedDays = bucket.month === currentMonth
+      ? Math.min(Number(currentDate.slice(8, 10)), daysInMonth(bucket.month))
+      : daysInMonth(bucket.month);
+    const average = observations.length
+      ? observations.reduce((sum, [, row]) => sum + row.value, 0) / observations.length
+      : null;
+    const sources = [...new Set(observations.map(([, row]) => row.source))];
+    const calculationBasis = dailyDays && weeklyFallbackDays
+      ? "日度优先、周度补缺"
+      : dailyDays
+        ? "日度均值"
+        : "周度推算";
+    return {
+      province: bucket.province,
+      month: bucket.month,
+      market: "实时",
+      coalBenchmark: coalBenchmark[bucket.province] ?? null,
+      monthlyAvg: average === null ? null : Number(average.toFixed(2)),
+      validDays: observations.length,
+      expectedDays,
+      coveragePct: expectedDays ? Number(Math.min(100, observations.length / expectedDays * 100).toFixed(1)) : null,
+      dailyDays,
+      weeklyFallbackDays,
+      dataThrough: observations.at(-1)?.[0] || null,
+      sources,
+      calculationBasis,
+      provisional: bucket.month === currentMonth || observations.length < expectedDays,
+      method: "日度价格优先；缺失日期按覆盖该日的周均价补齐；跨月周按落入当月的实际天数拆分"
+    };
+  })
+  .filter((row) => row.monthlyAvg !== null)
+  .sort((a, b) => a.province.localeCompare(b.province, "zh-Hans-CN") || a.month.localeCompare(b.month));
+
+const spotMonthlyByKey = new Map(spotMonthlyHistory.map((row) => [`${row.province}|${row.month}`, row]));
+spotMonthlyHistory.forEach((row) => {
+  row.spotMom = percentChange(row.monthlyAvg, spotMonthlyByKey.get(`${row.province}|${shiftMonth(row.month, -1)}`)?.monthlyAvg);
+  row.spotYoy = percentChange(row.monthlyAvg, spotMonthlyByKey.get(`${row.province}|${shiftMonth(row.month, -12)}`)?.monthlyAvg);
+});
+spotMonthlyHistory.sort((a, b) => a.province.localeCompare(b.province, "zh-Hans-CN") || b.month.localeCompare(a.month));
+
+const centralizedAuctionHistory = readCsv("集中竞价_月度.csv")
+  .map((row) => ({
+    month: row.month,
+    province: row.province,
+    weightedPrice: numberOrNull(row.weighted_price_yuan_mwh),
+    volumeYiKwh: numberOrNull(row.volume_yi_kwh),
+    volumeNeedsReview: row.province === "安徽" && row.month === "2026-05",
+    source: "各省月度集中竞价公开数据"
+  }))
+  .sort((a, b) => a.province.localeCompare(b.province, "zh-Hans-CN") || a.month.localeCompare(b.month));
+
+const auctionByKey = new Map(centralizedAuctionHistory.map((row) => [`${row.province}|${row.month}`, row]));
+centralizedAuctionHistory.forEach((row) => {
+  row.priceMom = percentChange(row.weightedPrice, auctionByKey.get(`${row.province}|${shiftMonth(row.month, -1)}`)?.weightedPrice);
+  row.priceYoy = percentChange(row.weightedPrice, auctionByKey.get(`${row.province}|${shiftMonth(row.month, -12)}`)?.weightedPrice);
+});
+centralizedAuctionHistory.sort((a, b) => a.province.localeCompare(b.province, "zh-Hans-CN") || b.month.localeCompare(a.month));
+const centralizedAuctionLatest = [...new Set(centralizedAuctionHistory.map((row) => row.province))]
+  .map((province) => centralizedAuctionHistory.find((row) => row.province === province))
+  .sort((a, b) => b.month.localeCompare(a.month) || a.province.localeCompare(b.province, "zh-Hans-CN"));
+
 const dayAheadHistory = readCsv("现货电碳_日前_日度.csv")
   .map((row) => ({
     date: row.date,
@@ -203,6 +398,16 @@ const dayAheadWeeklyHistory = readCsv("现货电碳_日前_周度.csv")
   .sort((a, b) => a.province.localeCompare(b.province, "zh-Hans-CN") || b.weekStart.localeCompare(a.weekStart));
 
 const snapshot = loadSnapshot();
+const publicCutoffMonth = snapshot.publicWindow?.cutoff ? String(snapshot.publicWindow.cutoff).slice(0, 7) : null;
+const publishedSpotMonthlyHistory = publicCutoffMonth
+  ? spotMonthlyHistory.filter((row) => row.month >= publicCutoffMonth)
+  : spotMonthlyHistory;
+const publishedCentralizedAuctionHistory = publicCutoffMonth
+  ? centralizedAuctionHistory.filter((row) => row.month >= publicCutoffMonth)
+  : centralizedAuctionHistory;
+const publishedCentralizedAuctionLatest = [...new Set(publishedCentralizedAuctionHistory.map((row) => row.province))]
+  .map((province) => publishedCentralizedAuctionHistory.find((row) => row.province === province))
+  .sort((a, b) => b.month.localeCompare(a.month) || a.province.localeCompare(b.province, "zh-Hans-CN"));
 const existingDayAheadHistory = Array.isArray(snapshot.dayAheadDailyHistory) ? snapshot.dayAheadDailyHistory : [];
 const existingDayAheadLatest = Array.isArray(snapshot.dayAheadDailyLatest) ? snapshot.dayAheadDailyLatest : [];
 const existingDayAheadWeeklyHistory = Array.isArray(snapshot.dayAheadWeeklyHistory) ? snapshot.dayAheadWeeklyHistory : [];
@@ -221,17 +426,25 @@ snapshot.sourceNote = "本地研究工作台快照；现货实时、全国日前
 snapshot.freshness = {
   ...(snapshot.freshness || {}),
   spotWeekly: spotWeeklyLatest.reduce((latest, row) => row.weekEnd > latest ? row.weekEnd : latest, ""),
+  spotMonthly: publishedSpotMonthlyHistory.reduce((latest, row) => row.month > latest ? row.month : latest, ""),
+  centralizedAuctionMonthly: publishedCentralizedAuctionHistory.reduce((latest, row) => row.month > latest ? row.month : latest, ""),
   dayAheadDaily: effectiveDayAheadDate
 };
 snapshot.spotWeeklyLatest = spotWeeklyLatest;
 snapshot.spotWeeklyHistory = spotWeeklyHistory;
+snapshot.spotMonthlyHistory = publishedSpotMonthlyHistory;
+snapshot.centralizedAuctionLatest = publishedCentralizedAuctionLatest;
+snapshot.centralizedAuctionHistory = publishedCentralizedAuctionHistory;
 snapshot.dayAheadDailyLatest = effectiveDayAheadLatest;
 snapshot.dayAheadDailyHistory = effectiveDayAheadHistory;
 snapshot.dayAheadWeeklyHistory = effectiveDayAheadWeeklyHistory;
+snapshot.regionalPriceYoyLatest = regionalPriceYoyLatest;
 if (snapshot.datasets?.p0) {
   const additions = [
     { module: "电价", name: "现货电碳_日前_日度.csv", grain: "省份-日", status: "已接入本地站点" },
-    { module: "电价", name: "现货四川_日均价_周度.csv", grain: "省份-周", status: "已接入本地站点" }
+    { module: "电价", name: "现货四川_日均价_周度.csv", grain: "省份-周", status: "已接入本地站点" },
+    { module: "电价", name: "集中竞价_月度.csv", grain: "省份-月", status: "已接入本地站点" },
+    { module: "电价", name: "月度现货均价（实时）", grain: "省份-月", status: "日度优先、周度补缺" }
   ];
   additions.forEach((entry) => {
     if (!snapshot.datasets.p0.some((row) => row.name === entry.name)) snapshot.datasets.p0.push(entry);
@@ -241,4 +454,6 @@ if (snapshot.datasets?.p0) {
 fs.writeFileSync(snapshotPath, `window.WORKBENCH_DATA = ${JSON.stringify(snapshot, null, 4)};\n`, "utf8");
 console.log(`Updated ${snapshotPath}`);
 console.log(`Realtime: ${spotWeeklyLatest.length} provinces, latest ${snapshot.freshness.spotWeekly}`);
+console.log(`Realtime monthly: ${publishedSpotMonthlyHistory.length} public rows, latest ${snapshot.freshness.spotMonthly}`);
+console.log(`Centralized auction: ${publishedCentralizedAuctionHistory.length} public rows, latest ${snapshot.freshness.centralizedAuctionMonthly}`);
 console.log(`Day-ahead: ${effectiveDayAheadLatest.length} provinces, latest ${effectiveDayAheadDate}${keepExistingDayAhead ? " (kept newer site snapshot)" : ""}`);
