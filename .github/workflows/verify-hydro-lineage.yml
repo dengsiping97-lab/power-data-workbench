@@ -8,8 +8,10 @@ on:
       - "data/hydro-company-weekly-source.csv"
       - "scripts/update-hydro-data.js"
       - "scripts/update-hydro-source.js"
+      - "scripts/update-hydro-weekly-release.js"
       - "scripts/verify-hydro-release.js"
       - "scripts/test-hydro-lineage-gate.js"
+      - "scripts/test-hydro-weekly-release.js"
       - "package.json"
       - ".github/workflows/verify-hydro-lineage.yml"
   push:
@@ -20,8 +22,10 @@ on:
       - "data/hydro-company-weekly-source.csv"
       - "scripts/update-hydro-data.js"
       - "scripts/update-hydro-source.js"
+      - "scripts/update-hydro-weekly-release.js"
       - "scripts/verify-hydro-release.js"
       - "scripts/test-hydro-lineage-gate.js"
+      - "scripts/test-hydro-weekly-release.js"
       - "package.json"
       - ".github/workflows/verify-hydro-lineage.yml"
 

@@ -5,20 +5,43 @@ const vm = require("vm");
 const { spawnSync } = require("child_process");
 
 const root = path.resolve(__dirname, "..");
-const sourcePath = path.resolve(
-  root,
-  "..",
-  "..",
-  "wiki",
-  "\u884c\u4e1a",
-  "\u516c\u7528\u4e8b\u4e1a",
-  "\u6570\u636e\u5e93",
-  "\u6c34\u7535\u6570\u636e",
-  "data",
-  "\u96c5\u783b\u6c5f\u5927\u6e21\u6cb3_sczwfw_\u5c0f\u65f6.csv",
-);
 const scriptPath = path.join(root, "scripts", "update-hydro-weekly-release.js");
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
+
+function buildHourlyFixture() {
+  const headers = [
+    "\u6cb3\u6d41",
+    "\u7ad9\u540d",
+    "\u6765\u6e90",
+    "\u65f6\u95f4",
+    "\u5165\u5e93m3s",
+    "\u51fa\u5e93m3s",
+    "\u6c34\u4f4dm",
+  ];
+  const dates = [
+    "2026-07-20",
+    "2026-07-21",
+    "2026-07-22",
+    "2026-07-23",
+    "2026-07-25",
+    "2026-07-26",
+  ];
+  const rows = [headers.join(",")];
+  for (let stationIndex = 1; stationIndex <= 15; stationIndex += 1) {
+    for (const [dateIndex, date] of dates.entries()) {
+      rows.push([
+        `\u6d4b\u8bd5\u6d41\u57df${Math.ceil(stationIndex / 5)}`,
+        `\u6d4b\u8bd5\u7ad9${String(stationIndex).padStart(2, "0")}`,
+        "fixture",
+        `${date} 12:00:00`,
+        900 + (stationIndex * 10) + dateIndex,
+        800 + (stationIndex * 10) + dateIndex,
+        100 + (stationIndex / 10),
+      ].join(","));
+    }
+  }
+  return `${rows.join("\n")}\n`;
+}
 
 function loadWorkbench(file) {
   const context = { window: {} };
@@ -45,7 +68,7 @@ try {
   const tempWorkbench = path.join(tempRoot, "workbench-data.js");
   const tempHourly = path.join(tempRoot, "hourly.csv");
   fs.copyFileSync(path.join(root, "assets", "workbench-data.js"), tempWorkbench);
-  fs.copyFileSync(sourcePath, tempHourly);
+  fs.writeFileSync(tempHourly, buildHourlyFixture(), "utf8");
 
   const sunday = runRelease(tempWorkbench, tempHourly, "2026-07-26");
   assert(sunday.isoWeek === 30 && sunday.status === "provisional", "Sunday must publish W30 as provisional");
