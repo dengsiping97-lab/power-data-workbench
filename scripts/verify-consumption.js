@@ -6,6 +6,17 @@ const { chromium } = require("playwright");
 
 const root = path.resolve(__dirname, "..");
 const dataPath = path.join(root, "assets", "consumption-data.js");
+const capacityMasterPath = path.resolve(
+  root,
+  "..",
+  "..",
+  "wiki",
+  "行业",
+  "公用事业",
+  "数据库",
+  "电力数据",
+  "中国装机容量.md"
+);
 const context = { window: {} };
 vm.runInNewContext(fs.readFileSync(dataPath, "utf8"), context, { filename: dataPath });
 const data = context.window.CONSUMPTION_DATA;
@@ -15,13 +26,21 @@ const assert = (condition, message) => {
 };
 const findNational = (month) => data.nationalUtilization.find((row) => row.month === month);
 const minMonth = (rows) => rows.map((row) => row.month).filter(Boolean).sort()[0];
+const latestCapacityMasterMonth = [...fs.readFileSync(capacityMasterPath, "utf8").matchAll(/^\|\s*(20\d{2}-\d{2})\s*\|/gm)]
+  .map((match) => match[1])
+  .sort()
+  .at(-1);
 
 assert(data, "window.CONSUMPTION_DATA missing");
 assert(data.publicWindow?.cutoff, "public cutoff missing");
+assert(latestCapacityMasterMonth, "latest capacity month missing from Obsidian master table");
 assert(data.freshness.monthRate === "2026-01", `single-month freshness mismatch: ${data.freshness.monthRate}`);
 assert(data.freshness.cumulativeRate === "2026-03", `cumulative freshness mismatch: ${data.freshness.cumulativeRate}`);
 assert(data.freshness.generation === "2026-06", `generation freshness mismatch: ${data.freshness.generation}`);
-assert(data.freshness.capacity === "2026-05", `capacity freshness mismatch: ${data.freshness.capacity}`);
+assert(
+  data.freshness.capacity === latestCapacityMasterMonth,
+  `capacity freshness mismatch: site ${data.freshness.capacity}, Obsidian master ${latestCapacityMasterMonth}`
+);
 assert(data.freshness.utilizationHours === "2026-05", `utilization-hours freshness mismatch: ${data.freshness.utilizationHours}`);
 assert(data.coverage.regionCount === 33, `region coverage mismatch: ${data.coverage.regionCount}`);
 assert(data.coverage.monthRate.wind === 33 && data.coverage.monthRate.solar === 33, "latest single-month coverage is incomplete");
@@ -115,7 +134,33 @@ const server = http.createServer((request, response) => {
   const homepagePriceNote = await page.locator("#metric-spot-note").innerText();
   assert(homepagePriceNote.includes("最新电价数据截至") && !homepagePriceNote.includes("现货周均截至"), "homepage price note mismatch");
   const weeklyBriefTitle = await page.locator("#weekly-brief-title").innerText();
-  assert(weeklyBriefTitle.includes("本周日前电价") && !weeklyBriefTitle.includes("现货溢价靠前"), "homepage weekly brief did not use the latest price signal");
+  assert(
+    ["6月装机增速回落", "本周西南偏热", "东部沿海电价同比上涨", "四川来水同比大增"].every((keyword) => weeklyBriefTitle.includes(keyword)),
+    "homepage weekly brief did not summarize the new weekly signals"
+  );
+  assert(
+    !weeklyBriefTitle.includes("快于用电") &&
+      !weeklyBriefTitle.includes("制冷需求") &&
+      !weeklyBriefTitle.includes("10.8%") &&
+      !weeklyBriefTitle.includes("40.2%") &&
+      !weeklyBriefTitle.includes("截至") &&
+      !weeklyBriefTitle.includes("W30") &&
+      !weeklyBriefTitle.includes("缺失"),
+    "homepage weekly brief contains stale or freshness-log wording"
+  );
+  assert((await page.locator(".hero-watch .watch-item").count()) === 4, "homepage weekly detail list should contain four evidence items");
+  assert((await page.locator("#watch-price").innerText()).includes("山东 +40.2%"), "homepage regional price evidence missing");
+  assert((await page.locator("#watch-price").innerText()).includes("环比回落 11.7%"), "homepage current-week price change missing");
+  const weeklyBriefColors = await page.locator("#weekly-brief-title").evaluate((node) => ({
+    title: getComputedStyle(node).color,
+    percentages: [...node.querySelectorAll(".pct-positive, .pct-negative, .pct-neutral")].map((item) => getComputedStyle(item).color)
+  }));
+  assert(weeklyBriefColors.percentages.length === 0, "homepage weekly brief should not contain detailed percentages");
+  const weeklyEvidenceColorsNeutral = await page.locator(".hero-watch").evaluate((node) =>
+    [...node.querySelectorAll(".pct-positive, .pct-negative, .pct-neutral")]
+      .every((item) => getComputedStyle(item).color === getComputedStyle(item.parentElement).color)
+  );
+  assert(weeklyEvidenceColorsNeutral, "homepage weekly evidence percentages should use neutral text color");
   assert(await page.locator("#weekly-brief-note").count() === 0, "homepage weekly brief note was not removed");
   const desktopMetricColumns = await page.locator(".signal-metrics").evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(" ").length);
   assert(desktopMetricColumns === 4, `homepage desktop metric grid mismatch: ${desktopMetricColumns} columns`);

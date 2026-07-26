@@ -12,10 +12,16 @@
   dateObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
   const signed = (v, unit='') => v === null || v === undefined ? '-' : `${v > 0 ? '+' : ''}${n(v)}${unit}`;
   const tempTone = (v) => v > 1 ? 'up' : v < -1 ? 'down' : 'muted';
-  document.getElementById('weather-hero-date').textContent = d.weekEnd || '-';
+  document.getElementById('weather-hero-date').textContent = d.isoWeek
+    ? `W${d.isoWeek} · ${d.dataThrough || d.weekEnd}`
+    : d.dataThrough || d.weekEnd || '-';
   const heroMeta = document.querySelector('.module-hero-card small');
-  if (heroMeta) heroMeta.textContent = d.weekStatus === 'provisional' ? '最新完整自然周（暂定值）' : '最新完整自然周';
-  document.getElementById('week-end').textContent = `${d.weekStatusLabel || '终值'} 截至 ${d.weekEnd}`;
+  if (heroMeta) {
+    heroMeta.textContent = d.weekStatus === 'provisional'
+      ? `当周临时值 ${d.daysCovered}/${d.daysExpected} 天；最新完整周截至 ${d.completeWeekEnd}`
+      : '最新完整自然周';
+  }
+  document.getElementById('week-end').textContent = `${d.weekStatusLabel || '完整周终值'}；数据截至 ${d.dataThrough || d.weekEnd}`;
   document.getElementById('coverage').textContent = `${d.rows.length} 省`;
   document.getElementById('quality-note').textContent = `口径提示：${d.qualityNote}`;
   document.getElementById('national-takeaway').textContent = d.nationalTakeaway || '全国天气结论将在最新周度数据更新后生成。';

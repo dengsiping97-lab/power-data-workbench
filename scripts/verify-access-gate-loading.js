@@ -8,12 +8,26 @@ const assert = (condition, message) => {
 
 const htmlFiles = fs.readdirSync(root).filter((name) => name.endsWith(".html"));
 const loaderPages = [];
+const expectedLoaderPages = [
+  "coal.html",
+  "companies.html",
+  "company-generation.html",
+  "consumption.html",
+  "hydro.html",
+  "index.html",
+  "power.html",
+  "price.html",
+  "weather.html",
+];
 htmlFiles.forEach((name) => {
   const html = fs.readFileSync(path.join(root, name), "utf8");
   assert(!html.includes("cdn.jsdelivr.net/npm/echarts"), `${name} still blocks on the external ECharts CDN`);
   if (html.includes("assets/echarts-loader.js")) loaderPages.push(name);
 });
-assert(loaderPages.length === 8, `unexpected ECharts loader page count: ${loaderPages.length}`);
+assert(
+  JSON.stringify(loaderPages.sort()) === JSON.stringify(expectedLoaderPages.sort()),
+  `unexpected ECharts loader pages: ${loaderPages.join(", ")}`
+);
 
 const gateSource = fs.readFileSync(path.join(root, "assets", "access-gate.js"), "utf8");
 const loaderSource = fs.readFileSync(path.join(root, "assets", "echarts-loader.js"), "utf8");

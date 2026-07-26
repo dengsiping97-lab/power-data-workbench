@@ -1,18 +1,37 @@
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
+const crypto = require("crypto");
 
 const siteRoot = path.resolve(__dirname, "..");
 const vaultRoot = path.resolve(siteRoot, "..", "..");
-const workbenchPath = path.join(siteRoot, "assets", "workbench-data.js");
-const companiesPath = path.join(siteRoot, "companies.html");
-const sourcePath = path.join(vaultRoot, "wiki", "行业", "公用事业", "数据库", "水电数据", "data", "上市公司水电周度测算.csv");
+const defaultCanonicalPath = path.join(
+  vaultRoot,
+  "wiki",
+  "\u884c\u4e1a",
+  "\u516c\u7528\u4e8b\u4e1a",
+  "\u6570\u636e\u5e93",
+  "\u6c34\u7535\u6570\u636e",
+  "data",
+  "\u4e0a\u5e02\u516c\u53f8\u6c34\u7535\u5468\u5ea6\u6d4b\u7b97.csv",
+);
+const workbenchPath = process.env.HYDRO_SITE_DATA_PATH || path.join(siteRoot, "assets", "workbench-data.js");
+const bundledSourcePath = process.env.HYDRO_BUNDLED_SOURCE_PATH || path.join(siteRoot, "data", "hydro-company-weekly-source.csv");
+const companiesPath = process.env.HYDRO_COMPANIES_HTML_PATH || path.join(siteRoot, "companies.html");
+const canonicalSourcePath = process.env.HYDRO_CANONICAL_SOURCE_PATH === "-"
+  ? null
+  : (process.env.HYDRO_CANONICAL_SOURCE_PATH || defaultCanonicalPath);
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
+const sha256 = (buffer) => crypto
+  .createHash("sha256")
+  .update(Buffer.from(buffer.toString("utf8").replace(/\r\n?/g, "\n"), "utf8"))
+  .digest("hex");
 
 function loadWindowValue(file, key) {
   const context = { window: {} };
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, ""), context);
+  assert(context.window[key], `Missing window.${key} in ${file}`);
   return context.window[key];
 }
 
@@ -30,51 +49,157 @@ function parseCsv(text) {
   }
   if (cell || row.length) { row.push(cell); rows.push(row); }
   const headers = rows.shift();
-  return rows.filter((r) => r.some(Boolean)).map((r) => Object.fromEntries(headers.map((h, i) => [h, r[i] ?? ""])));
+  assert(headers?.length, "Hydro source CSV has no header");
+  return rows.filter((r) => r.some((value) => value !== ""))
+    .map((r) => Object.fromEntries(headers.map((header, index) => [header, r[index] ?? ""])));
 }
 
-const num = (value) => value === "" || value == null ? null : Number(String(value).replace("%", ""));
-const latest = (rows, company, field = "week") => rows.filter((row) => row.company === company || row["公司"] === company)
-  .sort((a, b) => String(a[field] || a["周"]).localeCompare(String(b[field] || b["周"]))).at(-1);
+const numberOrNull = (value) => {
+  if (value === "" || value == null) return null;
+  const parsed = Number(String(value).replace("%", ""));
+  assert(Number.isFinite(parsed), `Invalid numeric value: ${value}`);
+  return parsed;
+};
+const textOrEmpty = (value) => value == null ? "" : String(value);
 
-const sourceRows = parseCsv(fs.readFileSync(sourcePath, "utf8").replace(/^\uFEFF/, ""));
+function fromCsv(row) {
+  return {
+    company: textOrEmpty(row["\u516c\u53f8"]),
+    week: textOrEmpty(row["\u5468"]),
+    period: textOrEmpty(row["\u533a\u95f4"]),
+    days: numberOrNull(row["\u6709\u6548\u5929\u6570"]),
+    power: numberOrNull(row["\u4e0a\u5e02\u516c\u53f8\u6c34\u7535\u4f30\u7b97\u4ebfkWh"]),
+    yoy: numberOrNull(row["\u540c\u6bd4%"]),
+    wow: numberOrNull(row["\u73af\u6bd4(\u65e5\u5747)%"]),
+    scope: textOrEmpty(row["\u53e3\u5f84"]),
+    coverage: textOrEmpty(row["\u8986\u76d6\u5b8c\u6574\u6027"]),
+    confidence: textOrEmpty(row["\u7f6e\u4fe1\u5ea6"]),
+    method: textOrEmpty(row["\u65b9\u6cd5"]),
+  };
+}
+
+function fromWebsite(row) {
+  return {
+    company: textOrEmpty(row?.company),
+    week: textOrEmpty(row?.week),
+    period: textOrEmpty(row?.period),
+    days: numberOrNull(row?.days),
+    power: numberOrNull(row?.power),
+    yoy: numberOrNull(row?.yoy),
+    wow: numberOrNull(row?.wow),
+    scope: textOrEmpty(row?.scope),
+    coverage: textOrEmpty(row?.coverage),
+    confidence: textOrEmpty(row?.confidence),
+    method: textOrEmpty(row?.method),
+  };
+}
+
+const keyOf = (row) => `${row.company}\u0000${row.week}`;
+const sorted = (rows) => [...rows].sort((a, b) => keyOf(a).localeCompare(keyOf(b), "zh-CN"));
+
+function assertUnique(rows, label) {
+  const seen = new Set();
+  for (const row of rows) {
+    const key = keyOf(row);
+    assert(row.company && row.week, `${label}: company/week missing`);
+    assert(!seen.has(key), `${label}: duplicate row ${row.company} ${row.week}`);
+    seen.add(key);
+  }
+}
+
+function assertRowsEqual(actualRows, expectedRows, label) {
+  const actual = sorted(actualRows);
+  const expected = sorted(expectedRows);
+  assert(actual.length === expected.length, `${label}: row count differs (${actual.length} != ${expected.length})`);
+  for (let index = 0; index < expected.length; index += 1) {
+    const actualJson = JSON.stringify(actual[index]);
+    const expectedJson = JSON.stringify(expected[index]);
+    assert(actualJson === expectedJson, `${label}: row differs at ${expected[index].company} ${expected[index].week}\nexpected=${expectedJson}\nactual=${actualJson}`);
+  }
+}
+
+assert(fs.existsSync(bundledSourcePath), `Bundled hydro source snapshot missing: ${bundledSourcePath}`);
+const bundledBuffer = fs.readFileSync(bundledSourcePath);
+const bundledHash = sha256(bundledBuffer);
+const sourceRows = parseCsv(bundledBuffer.toString("utf8").replace(/^\uFEFF/, "")).map(fromCsv);
+assertUnique(sourceRows, "bundled source");
+
+if (canonicalSourcePath && fs.existsSync(canonicalSourcePath)) {
+  const canonicalBuffer = fs.readFileSync(canonicalSourcePath);
+  assert(sha256(canonicalBuffer) === bundledHash, "Obsidian canonical source differs from bundled website snapshot; regenerate website data from the source table");
+}
+
 const workbench = loadWindowValue(workbenchPath, "WORKBENCH_DATA");
-const publishedRows = workbench.hydroCompanyWeeklyHistory || [];
-const latestRows = workbench.hydroCompanyWeeklyLatest || [];
-const html = fs.readFileSync(companiesPath, "utf8");
-const listed = ["长江电力", "国投电力", "国电电力", "桂冠电力", "华能水电", "湖北能源", "黔源电力", "中国电力（水电）"];
+const metadata = workbench.hydroCompanySource || {};
+assert(metadata.authority === "Obsidian\u7edf\u4e00\u6e90\u8868", "Hydro source authority metadata is missing or invalid");
+assert(metadata.snapshot === "data/hydro-company-weekly-source.csv", "Hydro source snapshot metadata is invalid");
+assert(metadata.sha256 === bundledHash, "Hydro source SHA-256 differs from bundled source snapshot");
+assert(metadata.rowCount === sourceRows.length, "Hydro source row-count metadata differs from bundled source snapshot");
 
-for (const row of publishedRows) {
-  assert(row.scope === "上市公司完整水电口径", `${row.company} ${row.week}: non-company scope published`);
-  assert(row.power !== null && Number.isFinite(row.power), `${row.company} ${row.week}: power missing`);
+const expectedHistory = sourceRows.filter((row) => row.power !== null);
+const publishedHistory = (workbench.hydroCompanyWeeklyHistory || []).map(fromWebsite);
+assertUnique(publishedHistory, "website history");
+assertRowsEqual(publishedHistory, expectedHistory, "website chart history");
+for (const row of publishedHistory) {
+  assert(row.scope === "\u4e0a\u5e02\u516c\u53f8\u5b8c\u6574\u6c34\u7535\u53e3\u5f84", `${row.company} ${row.week}: non-company scope published`);
 }
+
+const listed = [
+  "\u957f\u6c5f\u7535\u529b", "\u56fd\u6295\u7535\u529b", "\u56fd\u7535\u7535\u529b", "\u6842\u51a0\u7535\u529b",
+  "\u534e\u80fd\u6c34\u7535", "\u6e56\u5317\u80fd\u6e90", "\u9ed4\u6e90\u7535\u529b", "\u4e2d\u56fd\u7535\u529b\uff08\u6c34\u7535\uff09",
+];
+const latestRows = (workbench.hydroCompanyWeeklyLatest || []).map(fromWebsite);
+assert(latestRows.length === listed.length, "Listed-company latest coverage mismatch");
 for (const company of listed) {
-  const published = latest(publishedRows, company);
-  const source = latest(sourceRows, company, "周");
-  if (!source) {
-    assert(latestRows.some((row) => row.company === company && row.power === null), `${company}: missing safe placeholder`);
-    continue;
-  }
-  const sourcePower = num(source["上市公司水电估算亿kWh"]);
-  if (sourcePower === null) {
-    const latestRow = latestRows.find((row) => row.company === company);
-    assert(latestRow?.week === source["周"], `${company}: missing-state week differs from source`);
-    assert(latestRow?.power === null, `${company}: missing-state row published as numeric power`);
-    assert(latestRow?.coverage === source["覆盖完整性"], `${company}: missing-state coverage differs from source`);
-    continue;
-  }
-  assert(published, `${company}: website history missing`);
-  assert(published.week === source["周"], `${company}: latest week differs from source`);
-  assert(Math.abs(published.power - sourcePower) < 1e-9, `${company}: power differs from source`);
-  assert(published.yoy === num(source["同比%"]), `${company}: yoy differs from source`);
-  assert(published.wow === num(source["环比(日均)%"]), `${company}: wow differs from source`);
+  const expected = sourceRows.filter((row) => row.company === company).sort((a, b) => a.week.localeCompare(b.week)).at(-1);
+  const actual = latestRows.find((row) => row.company === company);
+  assert(expected, `${company}: canonical source has no row`);
+  assert(actual, `${company}: website latest row missing`);
+  assertRowsEqual([actual], [expected], `${company} latest row`);
+}
+for (const row of sourceRows.filter((item) => item.power === null)) {
+  const represented = latestRows.some((item) => keyOf(item) === keyOf(row));
+  assert(represented, `${row.company} ${row.week}: missing-state source row is not represented in website latest data`);
 }
 
-assert(latestRows.length === listed.length, "listed-company coverage mismatch");
-assert(!publishedRows.some((row) => ["雅砻江水电", "国能大渡河", "五凌电力"].includes(row.company)), "asset-platform row leaked as listed company");
-assert(!html.includes("companyWeeklyCharts"), "hard-coded synthetic weekly series returned");
-assert(!html.includes("雅砻江水电") && !html.includes("国能大渡河") && !html.includes("五凌电力"), "asset-platform name remains on company page");
-const changjiang = publishedRows.find((row) => row.company === "长江电力" && row.week === "2026-W29");
+const companiesHtml = fs.readFileSync(companiesPath, "utf8");
+assert(!publishedHistory.some((row) => ["\u96c5\u783b\u6c5f\u6c34\u7535", "\u56fd\u80fd\u5927\u6e21\u6cb3", "\u4e94\u51cc\u7535\u529b"].includes(row.company)), "Asset-platform row leaked as listed company");
+assert(!companiesHtml.includes("companyWeeklyCharts"), "Hard-coded synthetic weekly series returned");
+for (const name of ["\u96c5\u783b\u6c5f\u6c34\u7535", "\u56fd\u80fd\u5927\u6e21\u6cb3", "\u4e94\u51cc\u7535\u529b"]) {
+  assert(!companiesHtml.includes(name), `Asset-platform name remains on company page: ${name}`);
+}
+const changjiang = publishedHistory.find((row) => row.company === "\u957f\u6c5f\u7535\u529b" && row.week === "2026-W29");
 assert(changjiang?.power > 50 && changjiang?.days === 7, "Changjiang W29 full-scope seven-day power missing");
 
-console.log(JSON.stringify({ status: "hydro release verified", companies: latestRows.map((row) => ({ company: row.company, week: row.week, power: row.power, yoy: row.yoy })) }, null, 2));
+const weeklyRelease = workbench.hydroWeeklyRelease;
+assert(weeklyRelease, "Latest hydro weekly release is missing");
+assert(["provisional", "final"].includes(weeklyRelease.status), "Latest hydro weekly release status is invalid");
+assert(weeklyRelease.daysExpected === 7, "Latest hydro weekly release must use a seven-day natural week");
+assert(weeklyRelease.daysCovered > 0 && weeklyRelease.daysCovered <= 7, "Latest hydro weekly release day coverage is invalid");
+assert(weeklyRelease.missingDates.length === 7 - weeklyRelease.daysCovered, "Latest hydro weekly release missing-date count differs from day coverage");
+assert(weeklyRelease.rows.length === weeklyRelease.stationCount && weeklyRelease.stationCount >= 12, "Latest hydro weekly release station coverage is invalid");
+assert(weeklyRelease.rows.every((row) => row.isoYear === weeklyRelease.isoYear && row.isoWeek === weeklyRelease.isoWeek), "Latest hydro weekly release contains mixed weeks");
+assert(weeklyRelease.rows.every((row) => row.daysCovered <= weeklyRelease.daysCovered), "Station coverage exceeds release coverage");
+if (weeklyRelease.status === "provisional") {
+  assert(weeklyRelease.daysCovered < 7 || weeklyRelease.missingDates.length > 0, "Provisional hydro release has no disclosed gap");
+  assert(weeklyRelease.rows.every((row) => row.inflowYoy == null), "Partial-week hydro release must not compare against a full prior-year week");
+}
+if (weeklyRelease.status === "final") {
+  assert(weeklyRelease.daysCovered === 7 && weeklyRelease.missingDates.length === 0, "Final hydro release is not a complete week");
+}
+assert(workbench.hydroWeeklyCompleteSample, "Latest complete hydro sample metadata is missing");
+assert(workbench.hydroWeeklyCompleteSample.stationCount >= 12, "Latest complete hydro sample coverage is invalid");
+
+console.log(JSON.stringify({
+  status: "hydro lineage verified",
+  sourceRows: sourceRows.length,
+  sha256: bundledHash,
+  canonicalCompared: Boolean(canonicalSourcePath && fs.existsSync(canonicalSourcePath)),
+  weeklyRelease: {
+    week: `${weeklyRelease.isoYear}-W${String(weeklyRelease.isoWeek).padStart(2, "0")}`,
+    releaseStatus: weeklyRelease.status,
+    daysCovered: weeklyRelease.daysCovered,
+    stationCount: weeklyRelease.stationCount,
+    missingDates: weeklyRelease.missingDates,
+  },
+}, null, 2));

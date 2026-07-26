@@ -23,8 +23,8 @@
     .toolbar{display:flex;align-items:center;gap:10px;margin-bottom:14px}.toolbar label{font-size:13px;color:var(--muted)}select{border:1px solid var(--line);background:#fff;color:var(--text);padding:8px 10px;border-radius:8px;font-size:14px;min-width:160px}.history-note{font-size:12px;color:var(--muted);margin-left:auto}
     @media(max-width:1180px){.app{grid-template-columns:1fr}aside{position:static;height:auto}nav{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}.summary-grid{grid-template-columns:1fr}}@media(max-width:720px){main{padding:18px 14px 28px}nav{grid-template-columns:1fr 1fr}.topbar{flex-direction:column}h1{font-size:24px}}
   </style>
-  <link rel="stylesheet" href="assets/dashboard-v2.css?v=20260717-grid-height-1">
-<link rel="stylesheet" href="assets/access-gate.css?v=20260716-1"><script defer src="assets/access-gate.js?v=20260721-loading-2"></script>
+  <link rel="stylesheet" href="assets/dashboard-v2.css?v=20260726-price-monthly-1">
+<link rel="stylesheet" href="assets/access-gate.css?v=20260716-1"><script defer src="assets/access-gate.js?v=20260726-gate-1"></script>
 </head>
 <body>
   <div class="app">
@@ -36,6 +36,7 @@
         <a href="hydro.html">水电跟踪</a>
         <a href="weather.html">负荷气象</a>
         <a class="active" href="price.html">电价与市场</a>
+        <a href="coal.html">煤炭供需</a>
         <a href="consumption.html">新能源消纳</a>
         <a href="power.html">电力供需</a>
         <a href="company-generation.html">公司电量</a>
@@ -53,7 +54,7 @@
         </div>
         <div class="module-hero-actions"><a class="module-hero-back" href="index.html">← 返回跟踪总览</a><div class="module-hero-card"><span>价格信号</span><strong>现货与基准价差</strong><small>观察区域电价强弱和度电收益弹性</small></div></div>
       </header>
-      <div class="history-range-strip"><label for="price-history-range">历史窗口</label><select id="price-history-range" aria-label="选择电价历史窗口"></select><span>统一作用于现货、日前与代理购电</span></div>
+      <div class="history-range-strip"><label for="price-history-range">历史窗口</label><select id="price-history-range" aria-label="选择电价历史窗口"></select><span>统一作用于现货、集中竞价、日前与代理购电</span></div>
       <div class="summary-grid price-summary-grid">
         <div class="summary"><div class="label">最新电价数据</div><div class="value" id="price-page-date">加载中</div><div class="note">来自全国日前日度数据</div></div>
         <div class="summary"><div class="label">实时均价</div><div class="value" id="price-page-avg">加载中</div><div class="note" id="price-page-note">读取快照中</div></div>
@@ -75,20 +76,39 @@
         </div>
         <div id="dayahead-history-chart" class="echart" role="img" aria-label="分省日前电价走势、七日均线与煤电基准图"></div>
       </section>
-      <section class="chart-card">
+      <section class="chart-card" id="price-history-card">
         <div class="chart-head">
           <div>
-            <h2>分省现货电价走势与同比</h2>
-            <p>现货均价与煤电基准使用左轴，同比使用右侧百分比轴</p>
+            <h2 id="price-history-title">分省现货电价走势与同比</h2>
+            <p id="price-history-description">现货均价与煤电基准使用左轴，同比使用右侧百分比轴</p>
           </div>
-          <div class="toolbar">
+          <div class="toolbar price-view-toolbar">
+            <div class="segmented-control" aria-label="选择现货统计周期">
+              <button class="segment active" id="price-grain-weekly" type="button" aria-pressed="true">周度</button>
+              <button class="segment" id="price-grain-monthly" type="button" aria-pressed="false">月度</button>
+            </div>
+            <div class="segmented-control is-hidden" id="price-monthly-kind" aria-label="选择月度电价口径">
+              <button class="segment active" id="price-monthly-spot" type="button" aria-pressed="true">现货均价</button>
+              <button class="segment" id="price-monthly-auction" type="button" aria-pressed="false">集中竞价</button>
+            </div>
             <label for="price-chart-province">省份</label>
             <select id="price-chart-province"></select>
           </div>
         </div>
+        <div class="price-view-status" id="price-history-status">周度现货均价</div>
         <div id="price-history-chart" class="echart" role="img" aria-label="分省现货电价走势与同比图"></div>
       </section>
-      <section>
+      <section class="is-hidden" id="price-monthly-detail">
+        <div class="section-head"><h2 id="price-monthly-detail-title">月度现货均价明细</h2><span class="pill" id="price-monthly-detail-pill">日度优先、周度补缺</span></div>
+        <div class="section-body">
+          <div class="history-note price-monthly-note" id="price-monthly-detail-note">选择月度视图后查看计算口径与覆盖情况</div>
+          <table>
+            <thead><tr id="price-monthly-detail-head"><th>月份</th><th>月度现货均价</th><th>环比</th><th>同比</th><th>覆盖</th><th>计算口径</th><th>来源</th></tr></thead>
+            <tbody id="price-monthly-detail-body"><tr><td colspan="7">加载月度数据...</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+      <section id="price-weekly-history-section">
         <div class="section-head"><h2>周度现货电价历史</h2><span class="pill">按省份查看</span></div>
         <div class="section-body">
           <div class="toolbar">
@@ -158,8 +178,8 @@
       </section>
     </main>
   </div>
-  <script src="assets/workbench-data.js?v=20260720-price-1"></script>
-  <script src="assets/echarts-loader.js?v=20260721-1"></script>
-  <script src="assets/app.js?v=20260721-percent-loop-1"></script>
+  <script src="assets/workbench-data.js?v=20260726-local-3"></script>
+  <script src="assets/echarts-loader.js?v=20260721-2"></script>
+  <script src="assets/app.js?v=20260726-price-monthly-1"></script>
 </body>
 </html>

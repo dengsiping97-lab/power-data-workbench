@@ -1,0 +1,44 @@
+name: Verify hydro data lineage
+
+on:
+  pull_request:
+    paths:
+      - "assets/workbench-data.js"
+      - "companies.html"
+      - "data/hydro-company-weekly-source.csv"
+      - "scripts/update-hydro-data.js"
+      - "scripts/update-hydro-source.js"
+      - "scripts/update-hydro-weekly-release.js"
+      - "scripts/verify-hydro-release.js"
+      - "scripts/test-hydro-lineage-gate.js"
+      - "scripts/test-hydro-weekly-release.js"
+      - "package.json"
+      - ".github/workflows/verify-hydro-lineage.yml"
+  push:
+    branches: [main]
+    paths:
+      - "assets/workbench-data.js"
+      - "companies.html"
+      - "data/hydro-company-weekly-source.csv"
+      - "scripts/update-hydro-data.js"
+      - "scripts/update-hydro-source.js"
+      - "scripts/update-hydro-weekly-release.js"
+      - "scripts/verify-hydro-release.js"
+      - "scripts/test-hydro-lineage-gate.js"
+      - "scripts/test-hydro-weekly-release.js"
+      - "package.json"
+      - ".github/workflows/verify-hydro-lineage.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm run verify:hydro
+      - run: npm run test:hydro-lineage
