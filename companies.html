@@ -141,7 +141,7 @@
     </section>
 
   </main>
-  <script src="assets/workbench-data.js?v=20260726-local-3"></script>
+  <script src="assets/workbench-data.js?v=20260727-hydro-weather-w30-public-1"></script>
   <script src="assets/echarts-loader.js?v=20260721-1"></script>
   <script>
     const renderCompanyChartsWhenReady = (render) => {
@@ -179,7 +179,7 @@
         : latest.company === "黔源电力"
           ? "黔源 W23 同比暂缺：上年同期基准缺失。"
           : latest.company === "长江电力"
-            ? "长江 W29 同比按上年同期 6 个可比日模型计算，置信度低。"
+            ? `长江 ${latest.week} 同比含缺口模型补全，按低置信度使用。`
             : "";
       return {
         key: companyKey(latest.company),

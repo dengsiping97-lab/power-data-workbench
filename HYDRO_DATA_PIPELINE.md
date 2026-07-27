@@ -18,11 +18,12 @@
 npm run update:hydro
 ```
 
-## 周日临时值与周一完整值
+## 周日临时值与周一周度终值
 
 - 周日运行 `npm run update:hydro-weekly-release`，从 Obsidian 的 sczwfw 小时档案生成当周临时水情。页面必须显示周次、截止时刻、样本电站数、有效观测日和缺失日期。
-- 周一再次运行同一命令。只有上一自然周 7 个日期齐全且样本电站覆盖通过时，才输出 `final`；否则继续输出 `provisional` 并保留缺口。
-- `hydroWeeklyRelease` 是最新发布周，`hydroWeeklyCompleteSample` 是最新完整样本周；二者不得互相覆盖。
+- 周一再次运行同一命令。上一自然周达到至少 6 个有效日、至多缺 1 日且样本电站覆盖通过时，输出 `final`；页面仍必须披露有效日和缺失日期。该口径用于无法回补的单日源站缺口，不插值、不伪造第 7 日。
+- 7/7 天使用 `complete_7_of_7`；6/7 天使用 `accepted_6_of_7`。少于 6 天或缺失超过 1 天仍输出 `provisional`。
+- `hydroWeeklyRelease` 是最新发布周，`hydroWeeklyCompleteSample` 是按上述有效日门槛确认的最新周度样本；二者不得互相覆盖。
 - 上市公司周度发电量仍由统一源表生成，与电站水情临时周严格分开。
 
 该命令依次执行：

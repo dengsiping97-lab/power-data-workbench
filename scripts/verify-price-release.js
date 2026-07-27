@@ -56,7 +56,7 @@ assert(
     data.regionalPriceYoyLatest.some((row) => row.province === "山西" && row.dayAheadYoy === -19.3),
   "regional price YoY values mismatch"
 );
-assert(data.hydroCompanySource?.rowCount === 180, "existing hydro snapshot fields were not preserved");
+assert(data.hydroCompanySource?.rowCount === 188, "existing hydro snapshot fields were not preserved");
 
 const indexHtml = fs.readFileSync(path.join(siteRoot, "index.html"), "utf8");
 const priceHtml = fs.readFileSync(path.join(siteRoot, "price.html"), "utf8");
