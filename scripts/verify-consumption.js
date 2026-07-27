@@ -135,7 +135,7 @@ const server = http.createServer((request, response) => {
   assert(homepagePriceNote.includes("最新电价数据截至") && !homepagePriceNote.includes("现货周均截至"), "homepage price note mismatch");
   const weeklyBriefTitle = await page.locator("#weekly-brief-title").innerText();
   assert(
-    ["6月装机增速回落", "本周西南偏热", "东部沿海电价同比上涨", "四川来水同比大增"].every((keyword) => weeklyBriefTitle.includes(keyword)),
+    ["6月装机增速回落", "本周西南偏热", "东部沿海电价同比上涨", "桂冠水电周度同比高增"].every((keyword) => weeklyBriefTitle.includes(keyword)),
     "homepage weekly brief did not summarize the new weekly signals"
   );
   assert(

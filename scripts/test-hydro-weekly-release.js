@@ -74,6 +74,11 @@ try {
   assert(sunday.isoWeek === 30 && sunday.status === "provisional", "Sunday must publish W30 as provisional");
   assert(sunday.daysCovered === 6 && sunday.missingDates.includes("2026-07-24"), "Sunday gap disclosure mismatch");
 
+  const mondaySixDay = runRelease(tempWorkbench, tempHourly, "2026-07-27");
+  assert(mondaySixDay.isoWeek === 30 && mondaySixDay.status === "final", "Monday must finalize a six-day W30 sample");
+  assert(mondaySixDay.coveragePolicy === "accepted_6_of_7", "Six-day final coverage policy mismatch");
+  assert(mondaySixDay.daysCovered === 6 && mondaySixDay.missingDates.includes("2026-07-24"), "Six-day final gap disclosure mismatch");
+
   const lines = fs.readFileSync(tempHourly, "utf8").replace(/^\uFEFF/, "").trimEnd().split(/\r?\n/);
   const latestByStation = new Map();
   for (const line of lines.slice(1)) {
@@ -88,10 +93,11 @@ try {
   });
   fs.writeFileSync(tempHourly, `${lines.join("\n")}\n${backfill.join("\n")}\n`, "utf8");
 
-  const monday = runRelease(tempWorkbench, tempHourly, "2026-07-27");
-  assert(monday.isoWeek === 30 && monday.status === "final", "Monday must promote a fully covered W30 to final");
-  assert(monday.daysCovered === 7 && monday.missingDates.length === 0, "Monday final-week coverage mismatch");
-  console.log("Hydro Sunday provisional / Monday final transition passed.");
+  const mondayFull = runRelease(tempWorkbench, tempHourly, "2026-07-27");
+  assert(mondayFull.isoWeek === 30 && mondayFull.status === "final", "Monday must keep a fully covered W30 final");
+  assert(mondayFull.coveragePolicy === "complete_7_of_7", "Seven-day final coverage policy mismatch");
+  assert(mondayFull.daysCovered === 7 && mondayFull.missingDates.length === 0, "Monday full-week coverage mismatch");
+  console.log("Hydro Sunday provisional / Monday six-day or seven-day final transition passed.");
 } finally {
   fs.rmSync(tempRoot, { recursive: true, force: true });
 }

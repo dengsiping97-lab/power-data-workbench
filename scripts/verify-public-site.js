@@ -83,13 +83,15 @@ const verifyDataWindow = () => {
   assert(new Set(provinceMonthlyRows.map((row) => row.province)).size === 31, "province monthly coverage mismatch");
   assert(provinceMonthlyRows.length >= 580, `province monthly row count too small: ${provinceMonthlyRows.length}`);
   assert(weather.every((row) => row.climateTemperature !== null && row.climateTemperature !== undefined), "weather climate baseline missing");
-  assert(weatherSnapshot.isoWeek === 30 && weatherSnapshot.daysCovered === 6, "weather W30 provisional snapshot mismatch");
-  assert(weatherSnapshot.dataThrough === "2026-07-25" && weatherSnapshot.weekStatus === "provisional", "weather cutoff mismatch");
+  assert(weatherSnapshot.isoWeek === 30 && weatherSnapshot.daysCovered === 7, "weather W30 complete-week snapshot mismatch");
+  assert(weatherSnapshot.dataThrough === "2026-07-26" && weatherSnapshot.weekStatus === "final", "weather cutoff mismatch");
+  assert(weatherSnapshot.dataThroughStatus === "provisional", "weather recent-source maturity status mismatch");
   assert(company.facts.some((row) => row.period === "2026-06-30"), "company generation June facts missing");
   assert((workbench.hydroCompanyWeeklyLatest || []).length >= 8, "hydro company weekly coverage mismatch");
   assert((workbench.hydroCompanyWeeklyLatest || []).some((row) => row.company === "国电电力" && row.power !== null), "Guodian full-company weekly power estimate missing");
-  assert((workbench.hydroCompanyWeeklyHistory || []).some((row) => row.company === "长江电力" && row.week === "2026-W29" && row.power !== null), "Changjiang W29 weekly power missing");
-  assert((workbench.hydroCompanyWeeklyHistory || []).some((row) => row.company === "国电电力" && row.week === "2026-W29" && row.power !== null), "Guodian W29 full-company weekly power history missing");
+  assert((workbench.hydroCompanyWeeklyHistory || []).some((row) => row.company === "长江电力" && row.week === "2026-W30" && row.power !== null), "Changjiang W30 weekly power missing");
+  assert((workbench.hydroCompanyWeeklyHistory || []).some((row) => row.company === "国电电力" && row.week === "2026-W30" && row.power !== null), "Guodian W30 full-company weekly power history missing");
+  assert((workbench.hydroCompanyWeeklyLatest || []).some((row) => row.company === "国投电力" && row.week === "2026-W30" && row.power === null && row.coverage.includes("暂无")), "Guotou W30 missing state is not disclosed");
   assert((workbench.hydroCompanyWeeklyHistory || []).every((row) => row.scope === "上市公司完整水电口径"), "non-company weekly scope leaked into public data");
   assert(!(workbench.hydroCompanyWeeklyHistory || []).some((row) => ["雅砻江水电", "国能大渡河", "五凌电力"].includes(row.company)), "asset platform published as listed company");
   assert((workbench.hydroWeeklyLatest || []).some((row) => row.station === "二滩"), "Yalong weekly hydrology missing");
@@ -145,13 +147,18 @@ const server = http.createServer((request, response) => {
   assert((await page.locator("#freshness-weather").innerText()).includes("W30"), "homepage weather freshness mismatch");
   const weeklyBriefTitle = await page.locator("#weekly-brief-title").innerText();
   assert(
-    ["6月装机增速回落", "本周西南偏热", "东部沿海电价同比上涨", "四川来水同比大增"].every((keyword) => weeklyBriefTitle.includes(keyword)),
+    ["6月装机增速回落", "本周西南偏热", "东部沿海电价同比上涨", "桂冠水电周度同比高增"].every((keyword) => weeklyBriefTitle.includes(keyword)),
     "homepage weekly brief does not summarize the new weekly signals"
   );
   assert(!/(快于用电|制冷需求|10\.8%|40\.2%|截至|W\d+|缺失)/.test(weeklyBriefTitle), "homepage weekly brief contains detailed or freshness-log wording");
   assert((await page.locator(".hero-watch .watch-item").count()) === 4, "homepage weekly detail list should contain four evidence items");
   assert((await page.locator("#watch-price").innerText()).includes("山东 +40.2%"), "homepage regional price evidence missing");
   assert((await page.locator("#watch-price").innerText()).includes("环比回落 11.7%"), "homepage current-week price change missing");
+  assert((await page.locator("#watch-hydro").innerText()).includes("W30桂冠18.65亿kWh"), "homepage W30 hydro evidence missing");
+  assert((await page.locator("#watch-hydro").innerText()).includes("仅2个有效日"), "homepage partial hydro coverage warning missing");
+  assert((await page.locator("#metric-hydro-signal").innerText()).includes("金沙江来水同比高增"), "homepage positive hydro signal missing");
+  assert((await page.locator("#metric-hydro-note").innerText()).includes("溪洛渡6,543m³/s"), "homepage Xiluodu hydro evidence missing");
+  assert((await page.locator("#metric-hydro-note").innerText()).includes("向家坝6,220m³/s"), "homepage Xiangjiaba hydro evidence missing");
   const weeklyBriefColors = await page.locator("#weekly-brief-title").evaluate((node) => ({
     title: getComputedStyle(node).color,
     percentages: [...node.querySelectorAll(".pct-positive, .pct-negative, .pct-neutral")].map((item) => getComputedStyle(item).color)
@@ -173,8 +180,10 @@ const server = http.createServer((request, response) => {
       const release = hydro.hydroWeeklyRelease;
       await page.waitForSelector("#hydro-company-weekly-body tr");
       assert(await page.locator("#hydro-company-weekly-body tr").count() >= 8, "hydro company weekly table mismatch");
-      assert((await page.locator("#hydro-page-week").innerText()).includes(`W${release.isoWeek}`), "hydro main card did not show latest release week");
-      assert((await page.locator("#hydro-page-week-note").innerText()).includes(`${release.daysCovered}/${release.daysExpected}`), "hydro main card did not disclose day coverage");
+      assert((await page.locator("#hydro-page-week").innerText()).includes("金沙江来水同比高增"), "hydro main card did not show positive weekly signal");
+      assert((await page.locator("#hydro-page-week-note").innerText()).includes(`W${release.isoWeek}`), "hydro main card did not disclose latest release week");
+      assert((await page.locator("#hydro-page-week-note").innerText()).includes(`按 ${release.daysCovered} 个有效日汇总`), "hydro main card did not disclose accepted day coverage");
+      assert((await page.locator("#hydro-page-week-note").innerText()).includes("缺 07-24"), "hydro main card did not disclose the missing date");
       assert((await page.locator("#hydro-freshness-latest").innerText()).includes(release.status === "final" ? "完整" : "临时"), "hydro latest-week status label mismatch");
       assert((await page.locator("#hydro-freshness-week").innerText()).includes(`W${hydro.hydroWeeklyCompleteSample.isoWeek}`), "hydro complete-week label mismatch");
       assert(await page.locator("#hydro-trend-station").inputValue() === "三峡", "hydro trend did not default to Three Gorges");

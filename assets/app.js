@@ -290,6 +290,62 @@
     }).sort((a, b) => (b.qtdInflow || 0) - (a.qtdInflow || 0));
   };
 
+  const buildHydroWeeklySignal = (release) => {
+    if (!release?.rows?.length) return null;
+    const normalizeStation = (value) => String(value || "").replace(/水库|水电站/g, "");
+    const priorYearByStation = new Map(
+      (data.hydroWeeklyHistory || [])
+        .filter((row) => row.isoYear === release.isoYear - 1 && row.isoWeek === release.isoWeek)
+        .map((row) => [normalizeStation(row.station), row])
+    );
+    const jinshaFocus = ["溪洛渡", "向家坝"].map((station) => {
+      const current = release.rows.find((row) => normalizeStation(row.station) === station);
+      const priorYear = priorYearByStation.get(station);
+      if (!current || !(Number(current.inflow) > 0) || !(Number(priorYear?.inflow) > 0)) return null;
+      return {
+        station,
+        inflow: Number(current.inflow),
+        yoy: ((Number(current.inflow) / Number(priorYear.inflow)) - 1) * 100,
+      };
+    }).filter(Boolean);
+    if (jinshaFocus.length === 2) {
+      return {
+        headline: "金沙江来水同比高增",
+        detail: jinshaFocus
+          .map((row) => `${row.station}${fmt(row.inflow)}m³/s、同比${pct(row.yoy)}`)
+          .join("；"),
+      };
+    }
+    const priorByStation = new Map(
+      (data.hydroWeeklyLatest || []).map((row) => [normalizeStation(row.station), row])
+    );
+    const byBasin = new Map();
+    release.rows.forEach((row) => {
+      const prior = priorByStation.get(normalizeStation(row.station));
+      if (!prior || !(Number(prior.inflow) > 0) || !(Number(row.inflow) > 0)) return;
+      if (!byBasin.has(row.basin)) byBasin.set(row.basin, []);
+      byBasin.get(row.basin).push({ current: Number(row.inflow), prior: Number(prior.inflow) });
+    });
+    const signals = [...byBasin.entries()].map(([basin, rows]) => {
+      const current = rows.reduce((sum, row) => sum + row.current, 0) / rows.length;
+      const prior = rows.reduce((sum, row) => sum + row.prior, 0) / rows.length;
+      return { basin, change: ((current / prior) - 1) * 100, stationCount: rows.length };
+    });
+    const preferredOrder = ["大渡河", "金沙江", "雅砻江"];
+    signals.sort((a, b) => {
+      const aIndex = preferredOrder.indexOf(a.basin);
+      const bIndex = preferredOrder.indexOf(b.basin);
+      if (aIndex !== -1 || bIndex !== -1) return (aIndex === -1 ? 99 : aIndex) - (bIndex === -1 ? 99 : bIndex);
+      return b.stationCount - a.stationCount;
+    });
+    const focus = signals[0];
+    if (!focus) return null;
+    return {
+      headline: `${focus.basin}环比${pct(focus.change)}`,
+      detail: signals.map((row) => `${row.basin}${pct(row.change)}`).join("、"),
+    };
+  };
+
   const renderDashboard = () => {
     const latestWeek = data.hydroWeeklyLatest[0];
     const hydroRelease = data.hydroWeeklyRelease || null;
@@ -307,11 +363,15 @@
     setText("metric-hydro-signal", isoWeekEndDate(latestWeek.isoYear, latestWeek.isoWeek));
     setText("metric-hydro-note", `${hydroCount} 个周度电站快照，${threeGorges.station}入库 ${fmt(threeGorges.inflow)} m3/s，同比 ${pct(threeGorges.inflowYoy)}`);
     if (hydroRelease) {
+      const weeklySignal = buildHydroWeeklySignal(hydroRelease);
       const missing = hydroRelease.missingDates?.length
         ? `；缺 ${hydroRelease.missingDates.map((value) => value.slice(5)).join("、")}`
         : "";
-      setText("metric-hydro-signal", `W${hydroRelease.isoWeek} ${hydroRelease.status === "final" ? "完整" : "临时"}`);
-      setText("metric-hydro-note", `截至 ${hydroRelease.dataThroughTime.slice(5)}；${hydroRelease.stationCount}站；${hydroRelease.daysCovered}/${hydroRelease.daysExpected} 个观测日${missing}`);
+      setText("metric-hydro-signal", weeklySignal?.headline || `W${hydroRelease.isoWeek} ${hydroRelease.status === "final" ? "完整" : "临时"}`);
+      const coverage = hydroRelease.status === "final" && hydroRelease.daysCovered < hydroRelease.daysExpected
+        ? `按 ${hydroRelease.daysCovered} 个有效日汇总`
+        : `${hydroRelease.daysCovered}/${hydroRelease.daysExpected} 个观测日`;
+      setText("metric-hydro-note", `W${hydroRelease.isoWeek} ${coverage}；${weeklySignal?.detail || `${hydroRelease.stationCount}站`}${missing}`);
     }
     setText("metric-spot", `${fmt(avgSpot, 0)}`);
     setText("metric-spot-note", `最新电价数据截至 ${latestPriceDate}，单位元/MWh`);
@@ -325,8 +385,13 @@
     }
     setText("freshness-hydro-hour", String(freshness.hydroHourly || latestHour.time || "").slice(0, 10));
     const weather = window.WEATHER_DATA;
+    const weatherStatusLabel = weather?.weekStatus === "provisional"
+      ? `临时值 ${weather.daysCovered}/${weather.daysExpected}天`
+      : weather?.dataThroughStatus === "provisional"
+        ? "完整周（数据成熟中）"
+        : "完整周终值";
     const weatherFreshness = weather?.dataThrough
-      ? `W${weather.isoWeek} 截至 ${weather.dataThrough}（${weather.daysCovered}/${weather.daysExpected}天${weather.weekStatus === "provisional" ? "临时" : "终值"}）；完整周截至 ${weather.completeWeekEnd}`
+      ? `W${weather.isoWeek} 截至 ${weather.dataThrough}；${weatherStatusLabel}；完整周截至 ${weather.completeWeekEnd}`
       : weather?.weekEnd ? `完整周截至 ${weather.weekEnd}` : "-";
     setText("freshness-weather", weatherFreshness);
     setText("freshness-spot", `截至 ${latestPriceDate}`);
@@ -452,7 +517,14 @@
       ? "本周西南偏热"
       : "本周气温区域分化";
     const priceHeadline = positiveCoastalPriceRows.length >= 2 ? "东部沿海电价同比上涨" : "区域电价同比出现分化";
-    const hydroHeadline = positiveHydroByBasin?.basin === "大渡河" ? "四川来水同比大增" : "重点流域来水同比改善";
+    const hydroCompanyLatest = data.hydroCompanyWeeklyLatest || [];
+    const guiguanWeekly = hydroCompanyLatest.find((row) => row.company === "桂冠电力");
+    const changjiangWeekly = hydroCompanyLatest.find((row) => row.company === "长江电力");
+    const sparseHydroCompanies = hydroCompanyLatest.filter((row) => row.power != null && Number(row.days) <= 2);
+    const missingHydroCompanies = hydroCompanyLatest.filter((row) => row.power == null);
+    const hydroHeadline = guiguanWeekly?.week === freshness.hydroCompanyWeekly && Number(guiguanWeekly.yoy) > 0
+      ? "桂冠水电周度同比高增"
+      : positiveHydroByBasin?.basin === "大渡河" ? "四川来水同比大增" : "重点流域来水同比改善";
     setText(
       "weekly-brief-title",
       `${capacityHeadline}，${weatherHeadline}，${priceHeadline}，${hydroHeadline}。`
@@ -468,19 +540,16 @@
       ? `最新完整周可比日前样本：${regionalPriceYoyRows.map((row) => `${row.province} ${pct(row.dayAheadYoy)}`).join("、")}；同比样本仅 ${regionalPriceYoyRows.length} 省。当前周 ${latestDayAheadRows.length} 省日前部分样本环比${dayAheadWow >= 0 ? "上涨" : "回落"} ${fmt(Math.abs(dayAheadWow), 1)}%。`
       : "严格同比样本等待补充。");
     setText("watch-hydro-title", hydroHeadline);
-    setText("watch-hydro", hydroBriefRows.length
-      ? `最新完整周${positiveHydroByBasin.basin}：${hydroBriefRows.map((row) => `${row.station} ${pct(row.yoy)}`).join("、")}。`
-      : "最新完整周来水未形成明确同比改善流域。");
-    if (hydroRelease) {
-      const missing = hydroRelease.missingDates?.length
-        ? `；缺失 ${hydroRelease.missingDates.map((value) => value.slice(5)).join("、")}`
-        : "";
-      const releaseNote = `W${hydroRelease.isoWeek}${hydroRelease.status === "final" ? "完整" : "临时"}样本 ${hydroRelease.daysCovered}/${hydroRelease.daysExpected} 个观测日${missing}`;
-      const completeHydroDetail = hydroBriefRows.length
-        ? `最新完整周${positiveHydroByBasin.basin}：${hydroBriefRows.map((row) => `${row.station} ${pct(row.yoy)}`).join("、")}`
-        : "最新完整周暂无明确同比改善流域";
-      setText("watch-hydro", `${completeHydroDetail}；${releaseNote}。`);
-    }
+    const companyHydroDetail = guiguanWeekly && changjiangWeekly
+      ? `${guiguanWeekly.week}桂冠${fmt(guiguanWeekly.power, 2)}亿kWh、同比${pct(guiguanWeekly.yoy)}；长电${fmt(changjiangWeekly.power, 2)}亿kWh、同比${pct(changjiangWeekly.yoy)}`
+      : "本周公司水电数据等待补充";
+    const sparseDetail = sparseHydroCompanies.length
+      ? `；${sparseHydroCompanies.map((row) => row.company).join("、")}仅${Math.min(...sparseHydroCompanies.map((row) => Number(row.days)))}个有效日，不作完整趋势判断`
+      : "";
+    const missingDetail = missingHydroCompanies.length
+      ? `；${missingHydroCompanies.map((row) => row.company.replace("（水电）", "")).join("、")}暂无本周数据`
+      : "";
+    setText("watch-hydro", `${companyHydroDetail}${sparseDetail}${missingDetail}。`);
 
     const demandEdge = latestPower?.totalYoy === null || latestPower?.totalYoy === undefined
       ? null
@@ -605,15 +674,16 @@
     setText("hydro-page-week", weekEndDate(latestWeek));
     setText("hydro-page-week-note", `三峡入库 ${fmt(threeGorges.inflow)} m3/s，同比 ${pct(threeGorges.inflowYoy)}，周度样本 ${data.hydroWeeklyLatest.length} 个`);
     if (release) {
+      const weeklySignal = buildHydroWeeklySignal(release);
       const releaseWeek = `W${release.isoWeek}`;
       const releaseStatus = release.status === "final" ? "完整" : "临时";
       const missing = release.missingDates?.length
         ? `；缺 ${release.missingDates.map((value) => value.slice(5)).join("、")}`
         : "";
-      setText("hydro-page-week", `${releaseWeek} ${releaseStatus}`);
+      setText("hydro-page-week", weeklySignal?.headline || `${releaseWeek} ${releaseStatus}`);
       setText(
         "hydro-page-week-note",
-        `截至 ${release.dataThroughTime.slice(5)}；${release.stationCount}站；${release.daysCovered}/${release.daysExpected} 个观测日${missing}`
+        `${releaseWeek} ${release.status === "final" && release.daysCovered < release.daysExpected ? `按 ${release.daysCovered} 个有效日汇总` : `${release.daysCovered}/${release.daysExpected} 个观测日`}；${weeklySignal?.detail || `${release.stationCount}站`}${missing}`
       );
     }
     setText("hydro-page-hour", latestHour.time.slice(5));
@@ -664,10 +734,11 @@
         const clippedValue = Math.max(-yoyAxisMax, Math.min(yoyAxisMax, rawValue));
         return { value: clippedValue, rawValue, clipped: clippedValue !== rawValue };
       });
-      const provisionalValue = (value, row) => row.provisional
+      const provisionalValue = (value, row) => row.provisional || row.coverageGap
         ? {
             value,
             provisional: true,
+            coverageGap: Boolean(row.coverageGap),
             symbol: "emptyCircle",
             symbolSize: 9,
             itemStyle: { color: "#ffffff", borderColor: "#445c78", borderWidth: 2 }
@@ -680,11 +751,11 @@
             const items = Array.isArray(params) ? params : [params];
             const lines = [items[0]?.axisValueLabel || items[0]?.name || ""];
             const tooltipRow = rows[items[0]?.dataIndex];
-            if (tooltipRow?.provisional) {
+            if (tooltipRow?.provisional || tooltipRow?.coverageGap) {
               const missing = tooltipRow.missingDates?.length
                 ? `；缺 ${tooltipRow.missingDates.map((value) => value.slice(5)).join("、")}`
                 : "";
-              lines.push(`临时值：截至 ${tooltipRow.dataThroughTime.slice(5)}；${tooltipRow.daysCovered}/${tooltipRow.daysExpected} 个观测日${missing}`);
+              lines.push(`${tooltipRow.provisional ? "临时值" : "周度口径"}：截至 ${tooltipRow.dataThroughTime.slice(5)}；${tooltipRow.daysCovered}/${tooltipRow.daysExpected} 个观测日${missing}`);
             }
             items.forEach((item) => {
               const isYoy = item.seriesName === "入库同比";
@@ -709,8 +780,8 @@
           { type: "slider", start: 0, end: 100, height: 18, bottom: 18, borderColor: "#d9e2e7", fillerColor: "rgba(96,125,152,.16)" }
         ],
         series: [
-          { name: "入库", type: "line", smooth: true, showSymbol: rows.some((row) => row.provisional), symbolSize: (value, params) => params.data?.provisional ? 9 : 0, data: rows.map((row) => provisionalValue(row.inflow, row)), lineStyle: { width: 2.5 }, areaStyle: { opacity: .08 }, tooltip: { valueFormatter: (value) => `${fmt(value)} m3/s` } },
-          { name: "出库", type: "line", smooth: true, showSymbol: rows.some((row) => row.provisional), symbolSize: (value, params) => params.data?.provisional ? 9 : 0, data: rows.map((row) => provisionalValue(row.outflow, row)), lineStyle: { width: 1.5, type: "dashed" }, tooltip: { valueFormatter: (value) => `${fmt(value)} m3/s` } },
+          { name: "入库", type: "line", smooth: true, showSymbol: rows.some((row) => row.provisional || row.coverageGap), symbolSize: (value, params) => params.data?.provisional || params.data?.coverageGap ? 9 : 0, data: rows.map((row) => provisionalValue(row.inflow, row)), lineStyle: { width: 2.5 }, areaStyle: { opacity: .08 }, tooltip: { valueFormatter: (value) => `${fmt(value)} m3/s` } },
+          { name: "出库", type: "line", smooth: true, showSymbol: rows.some((row) => row.provisional || row.coverageGap), symbolSize: (value, params) => params.data?.provisional || params.data?.coverageGap ? 9 : 0, data: rows.map((row) => provisionalValue(row.outflow, row)), lineStyle: { width: 1.5, type: "dashed" }, tooltip: { valueFormatter: (value) => `${fmt(value)} m3/s` } },
           { name: "入库同比", type: "line", yAxisIndex: 1, smooth: true, showSymbol: true, symbol: "circle", symbolSize: (value, params) => params.data?.clipped ? 8 : 0, connectNulls: false, data: inflowYoy, itemStyle: { color: "#c85c54" }, lineStyle: { color: "#c85c54", width: 1.8 }, markLine: { silent: true, symbol: "none", label: { show: false }, lineStyle: { color: "rgba(197,166,111,.35)", type: "dashed" }, data: [{ yAxis: 0 }] } }
         ]
       });
@@ -935,7 +1006,7 @@
           <td>${row.company}</td>
           <td>${row.week || "-"}</td>
           <td>${row.days ?? "-"}</td>
-          <td>${row.power == null ? "-" : fmt(row.power, 1)}</td>
+          <td>${row.power == null ? "暂无本周数据" : fmt(row.power, 1)}</td>
           <td>${row.yoy == null ? "-" : pct(row.yoy)}</td>
           <td>${row.scope || row.period || "-"}</td>
           <td>${row.coverage || "-"}</td>

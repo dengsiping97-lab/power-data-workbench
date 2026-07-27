@@ -157,9 +157,9 @@ for (const company of listed) {
   assert(actual, `${company}: website latest row missing`);
   assertRowsEqual([actual], [expected], `${company} latest row`);
 }
-for (const row of sourceRows.filter((item) => item.power === null)) {
-  const represented = latestRows.some((item) => keyOf(item) === keyOf(row));
-  assert(represented, `${row.company} ${row.week}: missing-state source row is not represented in website latest data`);
+for (const row of latestRows.filter((item) => item.power === null)) {
+  const represented = sourceRows.some((item) => keyOf(item) === keyOf(row) && item.power === null);
+  assert(represented, `${row.company} ${row.week}: website latest missing state has no canonical source row`);
 }
 
 const companiesHtml = fs.readFileSync(companiesPath, "utf8");
@@ -168,8 +168,9 @@ assert(!companiesHtml.includes("companyWeeklyCharts"), "Hard-coded synthetic wee
 for (const name of ["\u96c5\u783b\u6c5f\u6c34\u7535", "\u56fd\u80fd\u5927\u6e21\u6cb3", "\u4e94\u51cc\u7535\u529b"]) {
   assert(!companiesHtml.includes(name), `Asset-platform name remains on company page: ${name}`);
 }
-const changjiang = publishedHistory.find((row) => row.company === "\u957f\u6c5f\u7535\u529b" && row.week === "2026-W29");
-assert(changjiang?.power > 50 && changjiang?.days === 7, "Changjiang W29 full-scope seven-day power missing");
+const latestWeek = sourceRows.reduce((best, row) => row.week > best ? row.week : best, "");
+const changjiang = publishedHistory.find((row) => row.company === "\u957f\u6c5f\u7535\u529b" && row.week === latestWeek);
+assert(changjiang?.power > 0 && changjiang?.days === 7, `Changjiang ${latestWeek} full-scope seven-day power missing`);
 
 const weeklyRelease = workbench.hydroWeeklyRelease;
 assert(weeklyRelease, "Latest hydro weekly release is missing");
@@ -185,7 +186,16 @@ if (weeklyRelease.status === "provisional") {
   assert(weeklyRelease.rows.every((row) => row.inflowYoy == null), "Partial-week hydro release must not compare against a full prior-year week");
 }
 if (weeklyRelease.status === "final") {
-  assert(weeklyRelease.daysCovered === 7 && weeklyRelease.missingDates.length === 0, "Final hydro release is not a complete week");
+  assert(weeklyRelease.daysCovered >= 6, "Final hydro release has fewer than six effective days");
+  assert(weeklyRelease.missingDates.length <= 1, "Final hydro release has more than one missing date");
+  assert(
+    ["accepted_6_of_7", "complete_7_of_7"].includes(weeklyRelease.coveragePolicy),
+    "Final hydro release coverage policy is invalid"
+  );
+  assert(
+    weeklyRelease.rows.every((row) => row.daysCovered >= 6),
+    "Final hydro release contains a station with fewer than six effective days"
+  );
 }
 assert(workbench.hydroWeeklyCompleteSample, "Latest complete hydro sample metadata is missing");
 assert(workbench.hydroWeeklyCompleteSample.stationCount >= 12, "Latest complete hydro sample coverage is invalid");

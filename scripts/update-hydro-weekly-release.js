@@ -78,6 +78,8 @@ const numberOrNull = (value) => {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
 };
+const FINAL_MIN_DAYS = 6;
+const FINAL_MAX_MISSING_DAYS = 1;
 
 function aggregateWeek(sourceRows, target) {
   const rows = sourceRows.filter((row) => {
@@ -180,8 +182,11 @@ for (const week of allWeeks) {
   const [yearText, weekText] = week.split("-W");
   const monday = dateText(addDays(new Date(Date.UTC(Number(yearText), 0, 4)), 1 - (new Date(Date.UTC(Number(yearText), 0, 4)).getUTCDay() || 7) + ((Number(weekText) - 1) * 7)));
   const candidate = aggregateWeek(sourceRows, { isoYear: Number(yearText), isoWeek: Number(weekText), weekStart: monday, weekEnd: dateText(addDays(parseDate(monday), 6)) });
-  const stationComplete = candidate.stationRows.length >= 12 && candidate.stationRows.every((row) => row.daysCovered === 7);
-  if (!candidate.missingDates.length && stationComplete) {
+  const stationComplete = candidate.stationRows.length >= 12
+    && candidate.stationRows.every((row) => row.daysCovered >= FINAL_MIN_DAYS);
+  const acceptedCoverage = candidate.allDates.length >= FINAL_MIN_DAYS
+    && candidate.missingDates.length <= FINAL_MAX_MISSING_DAYS;
+  if (acceptedCoverage && stationComplete) {
     latestComplete = {
       isoYear: Number(yearText),
       isoWeek: Number(weekText),
@@ -192,12 +197,17 @@ for (const week of allWeeks) {
   }
 }
 
-const status = release.missingDates.length === 0
-  && release.stationRows.every((row) => row.daysCovered === 7)
+const acceptedFinalCoverage = release.allDates.length >= FINAL_MIN_DAYS
+  && release.missingDates.length <= FINAL_MAX_MISSING_DAYS
+  && release.stationRows.every((row) => row.daysCovered >= FINAL_MIN_DAYS);
+const status = acceptedFinalCoverage
   && beijingWeekday !== 7
   ? "final"
   : "provisional";
-release.stationRows.forEach((row) => { row.provisional = status !== "final"; });
+release.stationRows.forEach((row) => {
+  row.provisional = status !== "final";
+  row.coverageGap = row.missingDates.length > 0;
+});
 
 const workbench = loadWindowValue(workbenchPath, "WORKBENCH_DATA");
 workbench.hydroWeeklyRelease = {
@@ -212,7 +222,12 @@ workbench.hydroWeeklyRelease = {
   missingDates: release.missingDates,
   stationCount: release.stationRows.length,
   status,
-  statusLabel: status === "final" ? "\u5b8c\u6574\u5468\u7ec8\u503c" : "\u5f53\u5468\u4e34\u65f6\u503c",
+  statusLabel: status === "final"
+    ? (release.missingDates.length ? "\u5468\u5ea6\u7ec8\u503c\uff086\u65e5\u6709\u6548\u6837\u672c\uff09" : "\u5b8c\u6574\u5468\u7ec8\u503c")
+    : "\u5f53\u5468\u4e34\u65f6\u503c",
+  coveragePolicy: status === "final" && release.missingDates.length
+    ? "accepted_6_of_7"
+    : (status === "final" ? "complete_7_of_7" : "in_progress"),
   source: "sczwfw\u56db\u5ddd\u6c34\u60c5\u5c0f\u65f6\u6863\u6848",
   scope: "\u96c5\u783b\u6c5f\u3001\u5927\u6e21\u6cb3\u3001\u91d1\u6c99\u6c5f\u4e0b\u6e38\u5c0f\u65f6\u6837\u672c",
   rows: release.stationRows,
