@@ -14,10 +14,10 @@ const assert = (condition, message) => {
 
 assert(data?.source?.indexId === "S5101377", "Wind coal index mismatch");
 assert(data.coverage?.firstDate === "2020-01-02", "coal first date mismatch");
-assert(data.coverage?.lastDate === "2026-07-24", "coal last date mismatch");
-assert(data.coverage?.rowCount === 1606, "coal row count mismatch");
+assert(data.coverage?.lastDate === "2026-07-31", "coal last date mismatch");
+assert(data.coverage?.rowCount === 1611, "coal row count mismatch");
 assert(data.latest?.price === 825, "coal latest price mismatch");
-assert(Math.round(data.latest?.ytdAverage) === 775, "coal YTD average mismatch");
+assert(Math.round(data.latest?.ytdAverage) === 777, "coal YTD average mismatch");
 assert(data.periodTable?.length === 5, "coal period table incomplete");
 assert(data.seasonality?.categories?.length === 366, "coal seasonality calendar mismatch");
 assert(data.seasonality?.series?.length === 7, "coal seasonality series mismatch");
@@ -45,7 +45,15 @@ assert(html.includes('id="coal-average-table"'), "coal average table missing");
 assert(html.includes('id="coal-seasonality-chart"'), "coal chart container missing");
 assert(html.includes("assets/coal-data.js"), "coal data asset missing from page");
 assert(html.includes("assets/coal.js"), "coal page script missing");
+assert(!html.includes("coal-source-pill"), "coal source pill should be hidden");
+assert(!html.includes("Wind") && !html.includes("华源"), "coal source names should not appear in page markup");
+assert(html.includes("coal-quality-note"), "coal correction note missing");
+assert(html.includes("coal-data-note"), "coal data coverage note missing");
 assert(script.includes("window.COAL_DATA"), "coal renderer does not use generated data");
+assert(script.includes("数据修正："), "coal correction note should be retained");
+assert(script.includes("注：全序列覆盖"), "coal data coverage note should be retained");
+assert(!script.includes("注：主数据来源"), "coal chart source note should not be rendered");
+assert(!script.includes("华源煤炭") && !script.includes("Wind EDB") && !script.includes("Wind S5101377"), "coal source names should not be rendered");
 assert(script.includes("connectNulls: false"), "coal chart must not extend missing current-year data");
 [
   "#999999",

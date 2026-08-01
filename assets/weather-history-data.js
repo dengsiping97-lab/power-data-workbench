@@ -1,18 +1,6 @@
 window.WEATHER_HISTORY = [
     {
         "province": "上海",
-        "weekStart": "2024-07-29",
-        "weekEnd": "2024-08-04",
-        "temperature": 32.2,
-        "temperatureYoy": 3.71,
-        "cdd26": 43.4,
-        "cdd26Yoy": 26,
-        "heatDays": 5,
-        "precipitation": 1.9,
-        "climateTemperature": 29.38
-    },
-    {
-        "province": "上海",
         "weekStart": "2024-08-05",
         "weekEnd": "2024-08-11",
         "temperature": 32.04,
@@ -1246,18 +1234,6 @@ window.WEATHER_HISTORY = [
         "heatDays": 4,
         "precipitation": 44.4,
         "climateTemperature": 29.25
-    },
-    {
-        "province": "云南",
-        "weekStart": "2024-07-29",
-        "weekEnd": "2024-08-04",
-        "temperature": 19.54,
-        "temperatureYoy": 0.13,
-        "cdd26": 0,
-        "cdd26Yoy": 0,
-        "heatDays": 0,
-        "precipitation": 59.1,
-        "climateTemperature": 19.5
     },
     {
         "province": "云南",
@@ -2497,18 +2473,6 @@ window.WEATHER_HISTORY = [
     },
     {
         "province": "内蒙古",
-        "weekStart": "2024-07-29",
-        "weekEnd": "2024-08-04",
-        "temperature": 22.53,
-        "temperatureYoy": -1.4,
-        "cdd26": 0,
-        "cdd26Yoy": 0,
-        "heatDays": 0,
-        "precipitation": 66.3,
-        "climateTemperature": 23.55
-    },
-    {
-        "province": "内蒙古",
         "weekStart": "2024-08-05",
         "weekEnd": "2024-08-11",
         "temperature": 22.26,
@@ -3742,18 +3706,6 @@ window.WEATHER_HISTORY = [
         "heatDays": 0,
         "precipitation": 6.3,
         "climateTemperature": 23.17
-    },
-    {
-        "province": "北京",
-        "weekStart": "2024-07-29",
-        "weekEnd": "2024-08-04",
-        "temperature": 27.46,
-        "temperatureYoy": -0.03,
-        "cdd26": 10.2,
-        "cdd26Yoy": -1.1,
-        "heatDays": 0,
-        "precipitation": 113.2,
-        "climateTemperature": 27.61
     },
     {
         "province": "北京",
@@ -4993,18 +4945,6 @@ window.WEATHER_HISTORY = [
     },
     {
         "province": "吉林",
-        "weekStart": "2024-07-29",
-        "weekEnd": "2024-08-04",
-        "temperature": 25.23,
-        "temperatureYoy": 1.02,
-        "cdd26": 0.4,
-        "cdd26Yoy": -0.8,
-        "heatDays": 0,
-        "precipitation": 65.8,
-        "climateTemperature": 24.99
-    },
-    {
-        "province": "吉林",
         "weekStart": "2024-08-05",
         "weekEnd": "2024-08-11",
         "temperature": 25.01,
@@ -6238,18 +6178,6 @@ window.WEATHER_HISTORY = [
         "heatDays": 0,
         "precipitation": 18,
         "climateTemperature": 24.81
-    },
-    {
-        "province": "四川",
-        "weekStart": "2024-07-29",
-        "weekEnd": "2024-08-04",
-        "temperature": 27.4,
-        "temperatureYoy": 0.67,
-        "cdd26": 9.81,
-        "cdd26Yoy": 4.7,
-        "heatDays": 0,
-        "precipitation": 36.29,
-        "climateTemperature": 27.43
     },
     {
         "province": "四川",
@@ -7489,18 +7417,6 @@ window.WEATHER_HISTORY = [
     },
     {
         "province": "天津",
-        "weekStart": "2024-07-29",
-        "weekEnd": "2024-08-04",
-        "temperature": 28.1,
-        "temperatureYoy": 0.01,
-        "cdd26": 14.7,
-        "cdd26Yoy": -0.6,
-        "heatDays": 0,
-        "precipitation": 123.7,
-        "climateTemperature": 28.02
-    },
-    {
-        "province": "天津",
         "weekStart": "2024-08-05",
         "weekEnd": "2024-08-11",
         "temperature": 28.04,
@@ -8734,18 +8650,6 @@ window.WEATHER_HISTORY = [
         "heatDays": 0,
         "precipitation": 57.1,
         "climateTemperature": 27.62
-    },
-    {
-        "province": "宁夏",
-        "weekStart": "2024-07-29",
-        "weekEnd": "2024-08-04",
-        "temperature": 24.69,
-        "temperatureYoy": -2.64,
-        "cdd26": 1.3,
-        "cdd26Yoy": -8.3,
-        "heatDays": 1,
-        "precipitation": 14.6,
-        "climateTemperature": 26.33
     },
     {
         "province": "宁夏",
@@ -9985,18 +9889,6 @@ window.WEATHER_HISTORY = [
     },
     {
         "province": "安徽",
-        "weekStart": "2024-07-29",
-        "weekEnd": "2024-08-04",
-        "temperature": 31.63,
-        "temperatureYoy": 2.16,
-        "cdd26": 39.4,
-        "cdd26Yoy": 15.1,
-        "heatDays": 2,
-        "precipitation": 3.8,
-        "climateTemperature": 29.72
-    },
-    {
-        "province": "安徽",
         "weekStart": "2024-08-05",
         "weekEnd": "2024-08-11",
         "temperature": 32.16,
@@ -11230,18 +11122,6 @@ window.WEATHER_HISTORY = [
         "heatDays": 0,
         "precipitation": 83,
         "climateTemperature": 29.96
-    },
-    {
-        "province": "山东",
-        "weekStart": "2024-07-29",
-        "weekEnd": "2024-08-04",
-        "temperature": 29.83,
-        "temperatureYoy": 0.77,
-        "cdd26": 26.8,
-        "cdd26Yoy": 5.3,
-        "heatDays": 0,
-        "precipitation": 39,
-        "climateTemperature": 28.22
     },
     {
         "province": "山东",
@@ -12481,18 +12361,6 @@ window.WEATHER_HISTORY = [
     },
     {
         "province": "山西",
-        "weekStart": "2024-07-29",
-        "weekEnd": "2024-08-04",
-        "temperature": 25.53,
-        "temperatureYoy": -0.34,
-        "cdd26": 1.8,
-        "cdd26Yoy": -1,
-        "heatDays": 0,
-        "precipitation": 55.8,
-        "climateTemperature": 25.42
-    },
-    {
-        "province": "山西",
         "weekStart": "2024-08-05",
         "weekEnd": "2024-08-11",
         "temperature": 23.97,
@@ -13726,18 +13594,6 @@ window.WEATHER_HISTORY = [
         "heatDays": 0,
         "precipitation": 29,
         "climateTemperature": 24.86
-    },
-    {
-        "province": "广东",
-        "weekStart": "2024-07-29",
-        "weekEnd": "2024-08-04",
-        "temperature": 28.12,
-        "temperatureYoy": -0.76,
-        "cdd26": 14.83,
-        "cdd26Yoy": -5.34,
-        "heatDays": 0,
-        "precipitation": 68.75,
-        "climateTemperature": 28.21
     },
     {
         "province": "广东",
@@ -14977,18 +14833,6 @@ window.WEATHER_HISTORY = [
     },
     {
         "province": "广西",
-        "weekStart": "2024-07-29",
-        "weekEnd": "2024-08-04",
-        "temperature": 27.21,
-        "temperatureYoy": -0.05,
-        "cdd26": 8.5,
-        "cdd26Yoy": -0.3,
-        "heatDays": 0,
-        "precipitation": 54.2,
-        "climateTemperature": 28.03
-    },
-    {
-        "province": "广西",
         "weekStart": "2024-08-05",
         "weekEnd": "2024-08-11",
         "temperature": 29.4,
@@ -16222,18 +16066,6 @@ window.WEATHER_HISTORY = [
         "heatDays": 1,
         "precipitation": 46.5,
         "climateTemperature": 28.63
-    },
-    {
-        "province": "新疆",
-        "weekStart": "2024-07-29",
-        "weekEnd": "2024-08-04",
-        "temperature": 28.81,
-        "temperatureYoy": 1.77,
-        "cdd26": 19.7,
-        "cdd26Yoy": 10.5,
-        "heatDays": 3,
-        "precipitation": 0.7,
-        "climateTemperature": 25.73
     },
     {
         "province": "新疆",
@@ -17473,18 +17305,6 @@ window.WEATHER_HISTORY = [
     },
     {
         "province": "江苏",
-        "weekStart": "2024-07-29",
-        "weekEnd": "2024-08-04",
-        "temperature": 31.99,
-        "temperatureYoy": 3.11,
-        "cdd26": 41.95,
-        "cdd26Yoy": 21.8,
-        "heatDays": 6,
-        "precipitation": 6.44,
-        "climateTemperature": 29.39
-    },
-    {
-        "province": "江苏",
         "weekStart": "2024-08-05",
         "weekEnd": "2024-08-11",
         "temperature": 32,
@@ -18718,18 +18538,6 @@ window.WEATHER_HISTORY = [
         "heatDays": 0,
         "precipitation": 43.99,
         "climateTemperature": 29.45
-    },
-    {
-        "province": "江西",
-        "weekStart": "2024-07-29",
-        "weekEnd": "2024-08-04",
-        "temperature": 31.53,
-        "temperatureYoy": 0.92,
-        "cdd26": 38.7,
-        "cdd26Yoy": 6.4,
-        "heatDays": 3,
-        "precipitation": 0.8,
-        "climateTemperature": 30.84
     },
     {
         "province": "江西",
@@ -19969,18 +19777,6 @@ window.WEATHER_HISTORY = [
     },
     {
         "province": "河北",
-        "weekStart": "2024-07-29",
-        "weekEnd": "2024-08-04",
-        "temperature": 28.37,
-        "temperatureYoy": 0.26,
-        "cdd26": 16.57,
-        "cdd26Yoy": 1.78,
-        "heatDays": 0,
-        "precipitation": 69.41,
-        "climateTemperature": 28.11
-    },
-    {
-        "province": "河北",
         "weekStart": "2024-08-05",
         "weekEnd": "2024-08-11",
         "temperature": 27.62,
@@ -21214,18 +21010,6 @@ window.WEATHER_HISTORY = [
         "heatDays": 0,
         "precipitation": 43.47,
         "climateTemperature": 27.55
-    },
-    {
-        "province": "河南",
-        "weekStart": "2024-07-29",
-        "weekEnd": "2024-08-04",
-        "temperature": 29.27,
-        "temperatureYoy": 0.46,
-        "cdd26": 22.9,
-        "cdd26Yoy": 3.2,
-        "heatDays": 0,
-        "precipitation": 26.1,
-        "climateTemperature": 28.77
     },
     {
         "province": "河南",
@@ -22465,18 +22249,6 @@ window.WEATHER_HISTORY = [
     },
     {
         "province": "浙江",
-        "weekStart": "2024-07-29",
-        "weekEnd": "2024-08-04",
-        "temperature": 34.19,
-        "temperatureYoy": 5.75,
-        "cdd26": 57.3,
-        "cdd26Yoy": 40.2,
-        "heatDays": 7,
-        "precipitation": 6.7,
-        "climateTemperature": 29.88
-    },
-    {
-        "province": "浙江",
         "weekStart": "2024-08-05",
         "weekEnd": "2024-08-11",
         "temperature": 34.1,
@@ -23710,18 +23482,6 @@ window.WEATHER_HISTORY = [
         "heatDays": 5,
         "precipitation": 14.5,
         "climateTemperature": 29.88
-    },
-    {
-        "province": "海南",
-        "weekStart": "2024-07-29",
-        "weekEnd": "2024-08-04",
-        "temperature": 28.67,
-        "temperatureYoy": 0.43,
-        "cdd26": 18.7,
-        "cdd26Yoy": 3,
-        "heatDays": 0,
-        "precipitation": 53,
-        "climateTemperature": 28.81
     },
     {
         "province": "海南",
@@ -24961,18 +24721,6 @@ window.WEATHER_HISTORY = [
     },
     {
         "province": "湖北",
-        "weekStart": "2024-07-29",
-        "weekEnd": "2024-08-04",
-        "temperature": 31.14,
-        "temperatureYoy": 0.21,
-        "cdd26": 36,
-        "cdd26Yoy": 1.5,
-        "heatDays": 3,
-        "precipitation": 15.5,
-        "climateTemperature": 30.76
-    },
-    {
-        "province": "湖北",
         "weekStart": "2024-08-05",
         "weekEnd": "2024-08-11",
         "temperature": 32.99,
@@ -26206,18 +25954,6 @@ window.WEATHER_HISTORY = [
         "heatDays": 2,
         "precipitation": 43.6,
         "climateTemperature": 30.81
-    },
-    {
-        "province": "湖南",
-        "weekStart": "2024-07-29",
-        "weekEnd": "2024-08-04",
-        "temperature": 29.93,
-        "temperatureYoy": -0.36,
-        "cdd26": 27.5,
-        "cdd26Yoy": -2.5,
-        "heatDays": 1,
-        "precipitation": 9.8,
-        "climateTemperature": 30.17
     },
     {
         "province": "湖南",
@@ -27457,18 +27193,6 @@ window.WEATHER_HISTORY = [
     },
     {
         "province": "甘肃",
-        "weekStart": "2024-07-29",
-        "weekEnd": "2024-08-04",
-        "temperature": 23.7,
-        "temperatureYoy": -3.46,
-        "cdd26": 0.2,
-        "cdd26Yoy": -8.8,
-        "heatDays": 0,
-        "precipitation": 6.7,
-        "climateTemperature": 24.98
-    },
-    {
-        "province": "甘肃",
         "weekStart": "2024-08-05",
         "weekEnd": "2024-08-11",
         "temperature": 23.87,
@@ -28702,18 +28426,6 @@ window.WEATHER_HISTORY = [
         "heatDays": 0,
         "precipitation": 4.1,
         "climateTemperature": 24.07
-    },
-    {
-        "province": "福建",
-        "weekStart": "2024-07-29",
-        "weekEnd": "2024-08-04",
-        "temperature": 29.71,
-        "temperatureYoy": -0.32,
-        "cdd26": 26,
-        "cdd26Yoy": -2.2,
-        "heatDays": 2,
-        "precipitation": 20.3,
-        "climateTemperature": 29.32
     },
     {
         "province": "福建",
@@ -29953,18 +29665,6 @@ window.WEATHER_HISTORY = [
     },
     {
         "province": "西藏",
-        "weekStart": "2024-07-29",
-        "weekEnd": "2024-08-04",
-        "temperature": 16.39,
-        "temperatureYoy": 1.23,
-        "cdd26": 0,
-        "cdd26Yoy": 0,
-        "heatDays": 0,
-        "precipitation": 22.9,
-        "climateTemperature": 15.41
-    },
-    {
-        "province": "西藏",
         "weekStart": "2024-08-05",
         "weekEnd": "2024-08-11",
         "temperature": 14.89,
@@ -31198,18 +30898,6 @@ window.WEATHER_HISTORY = [
         "heatDays": 0,
         "precipitation": 26.6,
         "climateTemperature": 15.4
-    },
-    {
-        "province": "贵州",
-        "weekStart": "2024-07-29",
-        "weekEnd": "2024-08-04",
-        "temperature": 21.56,
-        "temperatureYoy": -0.78,
-        "cdd26": 0,
-        "cdd26Yoy": 0,
-        "heatDays": 0,
-        "precipitation": 44.9,
-        "climateTemperature": 22.74
     },
     {
         "province": "贵州",
@@ -32449,18 +32137,6 @@ window.WEATHER_HISTORY = [
     },
     {
         "province": "辽宁",
-        "weekStart": "2024-07-29",
-        "weekEnd": "2024-08-04",
-        "temperature": 26.86,
-        "temperatureYoy": 0.8,
-        "cdd26": 6.2,
-        "cdd26Yoy": -2,
-        "heatDays": 0,
-        "precipitation": 108.1,
-        "climateTemperature": 26.67
-    },
-    {
-        "province": "辽宁",
         "weekStart": "2024-08-05",
         "weekEnd": "2024-08-11",
         "temperature": 26.4,
@@ -33694,18 +33370,6 @@ window.WEATHER_HISTORY = [
         "heatDays": 0,
         "precipitation": 11.7,
         "climateTemperature": 26.52
-    },
-    {
-        "province": "重庆",
-        "weekStart": "2024-07-29",
-        "weekEnd": "2024-08-04",
-        "temperature": 28.67,
-        "temperatureYoy": 0.06,
-        "cdd26": 18.7,
-        "cdd26Yoy": 0.4,
-        "heatDays": 0,
-        "precipitation": 36.2,
-        "climateTemperature": 29.79
     },
     {
         "province": "重庆",
@@ -34945,18 +34609,6 @@ window.WEATHER_HISTORY = [
     },
     {
         "province": "陕西",
-        "weekStart": "2024-07-29",
-        "weekEnd": "2024-08-04",
-        "temperature": 28.26,
-        "temperatureYoy": -1,
-        "cdd26": 15.8,
-        "cdd26Yoy": -7,
-        "heatDays": 1,
-        "precipitation": 22.7,
-        "climateTemperature": 29.67
-    },
-    {
-        "province": "陕西",
         "weekStart": "2024-08-05",
         "weekEnd": "2024-08-11",
         "temperature": 28.54,
@@ -36193,18 +35845,6 @@ window.WEATHER_HISTORY = [
     },
     {
         "province": "青海",
-        "weekStart": "2024-07-29",
-        "weekEnd": "2024-08-04",
-        "temperature": 18.53,
-        "temperatureYoy": -3.31,
-        "cdd26": 0,
-        "cdd26Yoy": 0,
-        "heatDays": 0,
-        "precipitation": 23.5,
-        "climateTemperature": 19.85
-    },
-    {
-        "province": "青海",
         "weekStart": "2024-08-05",
         "weekEnd": "2024-08-11",
         "temperature": 18.51,
@@ -37438,18 +37078,6 @@ window.WEATHER_HISTORY = [
         "heatDays": 0,
         "precipitation": 3.8,
         "climateTemperature": 19.29
-    },
-    {
-        "province": "黑龙江",
-        "weekStart": "2024-07-29",
-        "weekEnd": "2024-08-04",
-        "temperature": 24.49,
-        "temperatureYoy": 0.72,
-        "cdd26": 0,
-        "cdd26Yoy": -1.3,
-        "heatDays": 0,
-        "precipitation": 85.2,
-        "climateTemperature": 24.4
     },
     {
         "province": "黑龙江",

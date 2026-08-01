@@ -404,7 +404,7 @@
       ? `风 ${fmt(latestConsumption.windCumulativeRate, 1)}% · 光 ${fmt(latestConsumption.solarCumulativeRate, 1)}%`
       : "月度");
     setText("metric-consumption-note", latestConsumption
-      ? `${latestConsumption.month} 全国累计利用率`
+      ? `${latestConsumption.month} ${latestConsumption.scope || "原来源口径"}累计利用率`
       : "全国与省级风光利用率");
 
     const riverQtd = buildRiverQtd();
@@ -1180,7 +1180,6 @@
           <td>${row.province}</td>
           <td>${row.date}</td>
           <td>${fmt(row.dayAheadAvg, 1)}</td>
-          <td>${row.source || "电碳全国日前"}</td>
         </tr>
       `).join("");
       if (dayAheadToggle) dayAheadToggle.textContent = dayAheadExpanded ? "收起" : `展开全部 ${data.dayAheadDailyLatest.length}`;
@@ -1249,8 +1248,7 @@
                 `<strong>${row.province} ${row.month}</strong>`,
                 `加权成交价：${fmt(row.weightedPrice, 2)} 元/MWh`,
                 `成交电量：${row.volumeNeedsReview ? `${fmt(row.volumeYiKwh, 6)} 亿kWh（待核实）` : `${fmt(row.volumeYiKwh, 2)} 亿kWh`}`,
-                `环比：${pct(row.priceMom)}；同比：${pct(row.priceYoy)}`,
-                `来源：${row.source}`
+                `环比：${pct(row.priceMom)}；同比：${pct(row.priceYoy)}`
               ].join("<br>");
             }
           },
@@ -1306,8 +1304,7 @@
                 `环比：${pct(row.spotMom)}；同比：${pct(row.spotYoy)}`,
                 `覆盖：${row.validDays}/${row.expectedDays} 天（${fmt(row.coveragePct, 1)}%）`,
                 `日度 ${row.dailyDays} 天；周度补缺 ${row.weeklyFallbackDays} 天`,
-                `口径：${row.calculationBasis}`,
-                `来源：${row.sources.join("、")}`
+                `口径：${row.calculationBasis}`
               ].join("<br>");
             }
           },
@@ -1347,7 +1344,7 @@
       if (priceHistoryStatus) {
         const latest = rows.at(-1);
         priceHistoryStatus.textContent = latest
-          ? `${province}最新周截至 ${weekEndDate(latest)}：${fmt(latest.spotAvg, 1)} 元/MWh；来源 ${latest.source}`
+          ? `${province}最新周截至 ${weekEndDate(latest)}：${fmt(latest.spotAvg, 1)} 元/MWh`
           : `${province}暂无周度现货数据`;
       }
       renderChart("price-history-chart", {
@@ -1502,7 +1499,7 @@
           : `${province}暂无月度现货数据`;
       }
       if (priceMonthlyDetailHead) {
-        priceMonthlyDetailHead.innerHTML = "<th>月份</th><th>月度现货均价</th><th>环比</th><th>同比</th><th>覆盖</th><th>计算口径</th><th>来源</th>";
+        priceMonthlyDetailHead.innerHTML = "<th>月份</th><th>月度现货均价</th><th>环比</th><th>同比</th><th>覆盖</th><th>计算口径</th>";
       }
       priceMonthlyDetailBody.innerHTML = rows.map((row) => `
         <tr>
@@ -1512,7 +1509,6 @@
           <td>${pct(row.spotYoy)}</td>
           <td>${row.validDays}/${row.expectedDays} 天（${fmt(row.coveragePct, 1)}%）</td>
           <td>${row.calculationBasis}</td>
-          <td>${row.sources.join("、")}</td>
         </tr>
       `).join("");
     };
@@ -1892,27 +1888,67 @@
       { label: "\u98ce\u7535\u53d1\u7535\u91cf", field: "windGeneration", valueName: "\u98ce\u7535\u53d1\u7535\u91cf" },
       { label: "\u5149\u4f0f\u53d1\u7535\u91cf", field: "solarGeneration", valueName: "\u5149\u4f0f\u53d1\u7535\u91cf" }
     ];
+    const cumulativeFields = [...new Set(metricOptions.map((item) => item.field))];
+    const buildCumulativeRows = (rows) => rows.map((row) => {
+      const year = row.month.slice(0, 4);
+      const coveredRows = rows.filter((item) => item.month.startsWith(year) && item.month <= row.month);
+      const cumulativeRow = {
+        ...row,
+        coveredMonths: coveredRows.map((item) => item.month)
+      };
+      cumulativeFields.forEach((field) => {
+        const values = coveredRows.filter((item) => hasValue(item[field])).map((item) => Number(item[field]));
+        cumulativeRow[field] = values.length ? +values.reduce((sum, value) => sum + value, 0).toFixed(4) : null;
+      });
+      return cumulativeRow;
+    });
+    const cumulativeYoyFor = (monthlyProvinceRows, cumulativeRow, field) => {
+      if (!hasValue(cumulativeRow[field]) || !cumulativeRow.coveredMonths?.length) return null;
+      const priorValues = cumulativeRow.coveredMonths.map((month) => {
+        const priorMonth = `${Number(month.slice(0, 4)) - 1}${month.slice(4)}`;
+        return monthlyProvinceRows.find((row) => row.month === priorMonth)?.[field];
+      });
+      if (priorValues.some((value) => !hasValue(value))) return null;
+      const priorTotal = priorValues.reduce((sum, value) => sum + Number(value), 0);
+      return priorTotal ? changePct(Number(cumulativeRow[field]), priorTotal) : null;
+    };
 
     const provinceSelect = document.getElementById("province-capacity-province");
+    const provinceCumulativeButton = document.getElementById("province-overview-cumulative");
+    const provinceMonthlyButton = document.getElementById("province-overview-monthly");
+    let provinceOverviewMode = "monthly";
+    const setProvinceModeButtonState = (button, active) => {
+      if (!button) return;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", active ? "true" : "false");
+    };
     const renderProfile = (province) => {
-      const provinceRows = monthlyRows.filter((row) => row.province === province).sort((a, b) => a.month.localeCompare(b.month));
+      const monthlyProvinceRows = monthlyRows.filter((row) => row.province === province).sort((a, b) => a.month.localeCompare(b.month));
+      const cumulativeMode = provinceOverviewMode === "cumulative";
+      const provinceRows = cumulativeMode ? buildCumulativeRows(monthlyProvinceRows) : monthlyProvinceRows;
       const provinceCapacity = capacityRows
         .filter((row) => row.province === province && !String(row.period || "").endsWith("-01"))
         .sort((a, b) => a.period.localeCompare(b.period));
       const latestGeneration = provinceRows.filter((row) => hasValue(row.generation)).at(-1) || {};
       const latestConsumption = provinceRows.filter((row) => hasValue(row.consumption)).at(-1) || {};
       const latestCapacity = provinceCapacity.filter((row) => hasValue(row.total)).at(-1) || {};
+      const latestCoverage = Math.max(latestGeneration.coveredMonths?.length || 0, latestConsumption.coveredMonths?.length || 0);
 
-      setText("province-capacity-period", `${province} · 滚动近两年`);
+      setProvinceModeButtonState(provinceCumulativeButton, cumulativeMode);
+      setProvinceModeButtonState(provinceMonthlyButton, !cumulativeMode);
+      setText("province-capacity-period", `${province} · ${cumulativeMode ? "已披露月累计" : "滚动近两年"}`);
       setText("province-generation-latest", hasValue(latestGeneration.generation) ? `${fmt(latestGeneration.generation, 1)} 亿kWh` : "—");
-      setText("province-generation-note", latestGeneration.month ? `${formatTimeLabel(latestGeneration.month)} 当月值` : "暂无可靠值");
+      setText("province-generation-note", latestGeneration.month ? `${formatTimeLabel(latestGeneration.month)} ${cumulativeMode ? `${latestGeneration.coveredMonths.length} 个已披露月累计` : "当月值"}` : "暂无可靠值");
       setText("province-consumption-latest", hasValue(latestConsumption.consumption) ? `${fmt(latestConsumption.consumption, 1)} 亿kWh` : "—");
-      setText("province-consumption-note", latestConsumption.month ? `${formatTimeLabel(latestConsumption.month)} 当月值` : "暂无可靠值");
+      setText("province-consumption-note", latestConsumption.month ? `${formatTimeLabel(latestConsumption.month)} ${cumulativeMode ? `${latestConsumption.coveredMonths.length} 个已披露月累计` : "当月值"}` : "暂无可靠值");
       setText("province-capacity-latest", hasValue(latestCapacity.total) ? `${fmt(latestCapacity.total, 1)} 万kW` : "—");
       setText("province-capacity-note", latestCapacity.period ? `${formatTimeLabel(latestCapacity.period.slice(0, 7))} 月末值` : "暂无可靠值");
-      setText("province-month-count", `${provinceRows.length} 期`);
-      setText("province-power-trend-note", `${province}，当月值，单位：亿千瓦时`);
-        setText("province-capacity-profile-note", `${province}，月末装机结构，单位：万千瓦`);
+      setText("province-month-count-label", cumulativeMode ? "本年累计覆盖" : "有效月份");
+      setText("province-month-count", `${cumulativeMode ? latestCoverage : provinceRows.length} 期`);
+      setText("province-month-count-note", cumulativeMode ? "仅累计已披露月份" : "缺失月份不插值");
+      setText("province-power-trend-title", cumulativeMode ? "累计发用电走势" : "月度发用电走势");
+      setText("province-power-trend-note", `${province}，${cumulativeMode ? "已披露月份累计值" : "当月值"}，单位：亿千瓦时`);
+      setText("province-capacity-profile-note", `${province}，月末装机结构，单位：万千瓦`);
 
       renderChart("province-power-trend-chart", {
         tooltip: { ...tooltipStyle, trigger: "axis", valueFormatter: (value) => value === null || value === undefined ? "—" : `${fmt(value, 1)} 亿千瓦时` },
@@ -1929,8 +1965,16 @@
       const metricSelect = document.getElementById("province-power-metric");
       const renderPowerTrend = (label) => {
         const option = metricOptions.find((item) => item.label === label) || metricOptions[0];
-        const trendRows = provinceRows.map((row, index) => ({ ...row, yoy: yoyFor(provinceRows, index, option.field) }));
-        setText("province-power-trend-note", `${province}，${option.valueName}当月值及同比增速，单位：亿千瓦时`);
+        const trendRows = provinceRows.map((row, index) => ({
+          ...row,
+          yoy: cumulativeMode
+            ? cumulativeYoyFor(monthlyProvinceRows, row, option.field)
+            : yoyFor(provinceRows, index, option.field)
+        }));
+        setText(
+          "province-power-trend-note",
+          `${province}，${option.valueName}${cumulativeMode ? "已披露月份累计值" : "当月值"}及同比增速，单位：亿千瓦时`
+        );
         renderChart("province-power-trend-chart", {
           tooltip: { ...tooltipStyle, trigger: "axis" },
           legend: { top: 8, textStyle: { color: "#74808a" } },
@@ -1945,13 +1989,29 @@
             { type: "value", name: "同比", ...axisStyle, axisLabel: { color: "#74808a", formatter: (value) => `${value}%` } }
           ],
           series: [
-            { name: option.valueName, type: "line", smooth: true, symbolSize: 6, connectNulls: false, data: trendRows.map((row) => hasValue(row[option.field]) ? row[option.field] : null) },
-            { name: "同比增速", type: "bar", yAxisIndex: 1, barMaxWidth: 14, data: trendRows.map((row) => row.yoy) }
+            {
+              name: `${cumulativeMode ? "累计" : ""}${option.valueName}`,
+              type: "bar",
+              barMaxWidth: 24,
+              data: trendRows.map((row) => hasValue(row[option.field]) ? row[option.field] : null),
+              itemStyle: { color: "#334e68", borderRadius: [5, 5, 0, 0] }
+            },
+            {
+              name: "同比增速",
+              type: "line",
+              yAxisIndex: 1,
+              smooth: true,
+              symbolSize: 6,
+              connectNulls: false,
+              data: trendRows.map((row) => row.yoy),
+              lineStyle: { width: 2.5, color: "#c85c54" },
+              itemStyle: { color: "#c85c54" }
+            }
           ]
         });
       };
       if (metricSelect) {
-        const selectedMetric = setSelectOptions(metricSelect, metricOptions.map((item) => item.label), metricOptions[0].label);
+        const selectedMetric = setSelectOptions(metricSelect, metricOptions.map((item) => item.label), metricSelect.value || metricOptions[0].label);
         metricSelect.onchange = () => renderPowerTrend(metricSelect.value);
         renderPowerTrend(selectedMetric);
       } else {
@@ -1998,11 +2058,21 @@
       });
 
       const body = document.getElementById("province-capacity-body");
+      const detailHead = document.getElementById("province-power-detail-head");
+      if (detailHead) {
+        detailHead.innerHTML = cumulativeMode
+          ? "<th>截至月份</th><th>累计发电量</th><th>累计同比</th><th>累计用电量</th><th>累计同比</th><th>月末总装机</th><th>装机口径</th>"
+          : "<th>月份</th><th>发电量</th><th>同比</th><th>用电量</th><th>同比</th><th>总装机</th><th>装机口径</th>";
+      }
       if (body) {
         body.innerHTML = provinceRows.slice().reverse().map((row, reverseIndex) => {
           const index = provinceRows.length - 1 - reverseIndex;
-          const generationYoy = yoyFor(provinceRows, index, "generation");
-          const consumptionYoy = yoyFor(provinceRows, index, "consumption");
+          const generationYoy = cumulativeMode
+            ? cumulativeYoyFor(monthlyProvinceRows, row, "generation")
+            : yoyFor(provinceRows, index, "generation");
+          const consumptionYoy = cumulativeMode
+            ? cumulativeYoyFor(monthlyProvinceRows, row, "consumption")
+            : yoyFor(provinceRows, index, "consumption");
           return `<tr>
             <td>${formatTimeLabel(row.month)}</td>
             <td>${hasValue(row.generation) ? fmt(row.generation, 1) : "—"}</td>
@@ -2029,11 +2099,26 @@
         </tr>`).join("");
       }
 
-      setText("province-capacity-source", "发电量、用电量单位：亿千瓦时；装机单位：万千瓦。装机来源：Wind EDB（2026-07-16 提取）；太阳能第二口径为全口径减分布式光伏累计并网容量。“—”表示没有该月可靠观测值，不等于 0。");
+      setText(
+        "province-capacity-source",
+        `${cumulativeMode ? "累计发用电量仅汇总同一年度已披露月份；同比仅在上年同期月份可逐月匹配时计算。" : ""}发电量、用电量单位：亿千瓦时；装机单位：万千瓦。装机来源：Wind EDB（2026-07-16 提取）；太阳能第二口径为全口径减分布式光伏累计并网容量。“—”表示没有该月可靠观测值，不等于 0。`
+      );
     };
     if (provinceSelect) {
       const selectedProvince = setSelectOptions(provinceSelect, provinces, provinces.includes("福建") ? "福建" : provinces[0]);
       provinceSelect.addEventListener("change", () => renderProfile(provinceSelect.value));
+      if (provinceCumulativeButton) {
+        provinceCumulativeButton.addEventListener("click", () => {
+          provinceOverviewMode = "cumulative";
+          renderProfile(provinceSelect.value);
+        });
+      }
+      if (provinceMonthlyButton) {
+        provinceMonthlyButton.addEventListener("click", () => {
+          provinceOverviewMode = "monthly";
+          renderProfile(provinceSelect.value);
+        });
+      }
       renderProfile(selectedProvince);
     }
   };
@@ -2056,150 +2141,255 @@
     const capacity = data.installedCapacityMonthly[0];
     const additions = data.installedCapacityAdditions?.[0] || {};
 
-    setText("power-consumption-total", `${fmt(consumption.total)} 亿kWh`);
-    setText("power-consumption-note", `${consumption.month}，同比 ${pct(consumption.totalYoy)}`);
-    setText("power-generation-total", `${fmt(generation.total)} 亿kWh`);
-    setText("power-generation-note", `${generation.month}，同比 ${pct(generation.totalYoy)}`);
-    setText("power-capacity-total", `${fmt(capacity.total / 10000, 1)} 亿kW`);
-    setText("power-capacity-note", `${capacity.month}，同比 ${pct(capacity.totalYoy)}`);
-    setText("power-additions-total", `${fmt(additions.total / 100, 1)} GW`);
-    setText("power-additions-note", `${additions.month}，风光新增 ${fmt(((additions.wind || 0) + (additions.solar || 0)) / 100, 1)} GW`);
-
-    const balanceRows = data.powerConsumptionMonthly
+    const powerOverview = data.nationalPowerOverview || {};
+    const cumulativeOverview = powerOverview.cumulative;
+    const monthlyOverview = powerOverview.monthly || {
+      period: consumption.month,
+      consumption: consumption.total,
+      consumptionYoy: consumption.totalYoy,
+      generation: generation.total,
+      generationYoy: generation.totalYoy,
+      capacity: capacity.total,
+      capacityYoy: capacity.totalYoy,
+      additionsGw: Number(additions.total || 0) / 100
+    };
+    const overviewCumulativeButton = document.getElementById("power-overview-cumulative");
+    const overviewMonthlyButton = document.getElementById("power-overview-monthly");
+    let powerOverviewMode = cumulativeOverview ? "cumulative" : "monthly";
+    const cumulativeHistoryRows = (data.nationalPowerCumulativeHistory || [])
+      .filter((row) => Number.isFinite(Number(row.consumption)));
+    const setOverviewButtonState = (button, active) => {
+      if (!button) return;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", active ? "true" : "false");
+    };
+    const renderPowerOverview = (mode) => {
+      const cumulativeMode = mode === "cumulative" && cumulativeOverview;
+      const overview = cumulativeMode ? cumulativeOverview : monthlyOverview;
+      setOverviewButtonState(overviewCumulativeButton, Boolean(cumulativeMode));
+      setOverviewButtonState(overviewMonthlyButton, !cumulativeMode);
+      setText("power-consumption-label", cumulativeMode ? "累计用电量" : "单月用电量");
+      setText("power-generation-label", cumulativeMode ? "累计发电量" : "单月发电量");
+      setText("power-capacity-label", "月末总装机");
+      setText("power-additions-label", cumulativeMode ? "年内新增装机" : "单月新增装机");
+      setText("power-consumption-total", `${fmt(overview.consumption)} 亿kWh`);
+      setText("power-consumption-note", `${overview.period}，同比 ${pct(overview.consumptionYoy)}`);
+      setText("power-generation-total", `${fmt(overview.generation)} 亿kWh`);
+      setText("power-generation-note", `${overview.period}，同比 ${pct(overview.generationYoy)}`);
+      setText("power-capacity-total", `${fmt(overview.capacity / 10000, 1)} 亿kW`);
+      setText("power-capacity-note", `${powerOverview.period || overview.period}，同比 ${pct(overview.capacityYoy)}`);
+      setText("power-additions-total", `${fmt(overview.additionsGw, 1)} GW`);
+      setText(
+        "power-additions-note",
+        cumulativeMode
+          ? `${overview.period}，同比 ${pct(overview.additionsYoy)}`
+          : `${overview.period}，风光新增 ${fmt(((additions.wind || 0) + (additions.solar || 0)) / 100, 1)} GW`
+      );
+      setText(
+        "power-overview-note",
+        cumulativeMode
+          ? "累计口径：发用电量和新增装机为年初至最新月；总装机为最新月末存量"
+          : "月度口径：发用电量和新增装机为最新单月；总装机仍为最新月末存量"
+      );
+    };
+    const monthlyBalanceRows = data.powerConsumptionMonthly
       .map((row) => ({ ...row, capacity: findByMonth(data.installedCapacityMonthly, row.month) }))
       .filter((row) => row.totalYoy !== null && row.totalYoy !== undefined && row.capacity.totalYoy !== null && row.capacity.totalYoy !== undefined)
       .slice()
       .reverse();
-    const latestBalance = balanceRows[balanceRows.length - 1];
-    if (latestBalance) {
-      const gap = Number(latestBalance.totalYoy) - Number(latestBalance.capacity.totalYoy);
-      setText("power-balance-signal", `${latestBalance.month} ${gap >= 0 ? "需求快" : "供给快"} ${Math.abs(gap).toFixed(1)}pct`);
-    }
-    renderChart("power-balance-chart", {
-      tooltip: { ...tooltipStyle, valueFormatter: (value) => `${Number(value).toFixed(1)}%` },
-      legend: { top: 10, textStyle: { color: "#74808a" } },
-      grid: { left: 56, right: 28, top: 58, bottom: 42 },
-      xAxis: { type: "category", data: balanceRows.map((row) => row.month), ...axisStyle },
-      yAxis: { type: "value", name: "%", ...axisStyle },
-      series: [
-        {
-          name: "用电-装机增速差",
-          type: "bar",
-          barMaxWidth: 18,
-          data: balanceRows.map((row) => +(Number(row.totalYoy) - Number(row.capacity.totalYoy)).toFixed(1)),
-          itemStyle: { color: "#2f7e86", borderRadius: [4, 4, 0, 0] },
-          markLine: { silent: true, symbol: "none", lineStyle: { color: "#f4f1de", type: "dashed" }, data: [{ yAxis: 0 }] }
-        },
-        {
-          name: "用电同比",
-          type: "line",
-          smooth: true,
-          symbolSize: 6,
-          data: balanceRows.map((row) => row.totalYoy),
-          lineStyle: { width: 3, color: "#334e68" },
-          itemStyle: { color: "#334e68" }
-        },
-        {
-          name: "装机同比",
-          type: "line",
-          smooth: true,
-          symbolSize: 6,
-          data: balanceRows.map((row) => row.capacity.totalYoy),
-          lineStyle: { width: 2, color: "#d49a3a" },
-          itemStyle: { color: "#d49a3a" }
-        }
-      ]
-    });
-
     const generationTrendRows = data.powerGenerationMonthly.slice().reverse();
-    renderChart("power-generation-trend-chart", {
-      tooltip: { ...tooltipStyle, valueFormatter: (value) => value === null || value === undefined ? "-" : `${Number(value).toFixed(1)}%` },
-      legend: { top: 8, itemWidth: 14, itemHeight: 8, textStyle: { color: "#74808a", fontSize: 11 } },
-      grid: { left: 48, right: 24, top: 58, bottom: 72 },
-      xAxis: { type: "category", data: generationTrendRows.map((row) => row.month), ...axisStyle, axisLabel: { ...axisStyle.axisLabel, interval: 1 } },
-      dataZoom: [
-        { type: "inside", xAxisIndex: 0, start: 0, end: 100 },
-        { type: "slider", xAxisIndex: 0, bottom: 12, height: 18, brushSelect: false }
-      ],
-      yAxis: { type: "value", name: "%", ...axisStyle },
-      series: [
-        ["火电", "thermalYoy"],
-        ["水电", "hydroYoy"],
-        ["核电", "nuclearYoy"],
-        ["风电", "windYoy"],
-        ["太阳能", "solarYoy"]
-      ].map(([name, field]) => ({
-        name,
-        type: "line",
-        smooth: true,
-        showSymbol: false,
-        emphasis: { focus: "series" },
-        data: generationTrendRows.map((row) => row[field])
-      }))
-    });
-
     const additionsTrendRows = (data.installedCapacityAdditions || []).slice().reverse();
-    if (additions.total) {
-      const renewableShare = ((Number(additions.wind || 0) + Number(additions.solar || 0)) / Number(additions.total)) * 100;
-      setText("power-renewable-addition-share", `${additions.month} 风光占新增 ${renewableShare.toFixed(0)}%`);
-    }
-    renderChart("power-additions-trend-chart", {
-      tooltip: singleStackItemTooltip("GW"),
-      legend: { top: 8, itemWidth: 14, itemHeight: 8, textStyle: { color: "#74808a", fontSize: 11 } },
-      grid: { left: 48, right: 24, top: 58, bottom: 72 },
-      xAxis: { type: "category", data: additionsTrendRows.map((row) => row.month), ...axisStyle, axisLabel: { ...axisStyle.axisLabel, interval: 1 } },
-      dataZoom: [
-        { type: "inside", xAxisIndex: 0, start: 0, end: 100 },
-        { type: "slider", xAxisIndex: 0, bottom: 12, height: 18, brushSelect: false }
-      ],
-      yAxis: { type: "value", name: "GW", ...axisStyle },
-      series: [
-        ["水电", "hydro"],
-        ["火电", "thermal"],
-        ["核电", "nuclear"],
-        ["风电", "wind"],
-        ["太阳能", "solar"]
-      ].map(([name, field]) => ({
-        name,
-        type: "bar",
-        stack: "新增装机",
-        barMaxWidth: 26,
-        emphasis: { focus: "series" },
-        data: additionsTrendRows.map((row) => +(Number(row[field] || 0) / 100).toFixed(1))
-      }))
-    });
+    const renderBalanceChart = () => {
+      const cumulativeMode = powerOverviewMode === "cumulative";
+      const rows = cumulativeMode
+        ? cumulativeHistoryRows.filter((row) => Number.isFinite(row.consumptionYoy) && Number.isFinite(row.capacityYoy))
+        : monthlyBalanceRows;
+      const consumptionYoy = (row) => cumulativeMode ? row.consumptionYoy : row.totalYoy;
+      const capacityYoy = (row) => cumulativeMode ? row.capacityYoy : row.capacity.totalYoy;
+      const latestRow = rows[rows.length - 1];
+      if (latestRow) {
+        const gap = Number(consumptionYoy(latestRow)) - Number(capacityYoy(latestRow));
+        setText("power-balance-signal", `${latestRow.month} ${gap >= 0 ? "需求快" : "供给快"} ${Math.abs(gap).toFixed(1)}pct`);
+      }
+      setText("power-balance-title", cumulativeMode ? "累计用电与装机增速差" : "单月用电与月末装机增速差");
+      setText(
+        "power-balance-description",
+        cumulativeMode
+          ? "累计用电同比减总装机同比：正值提示需求快于供给扩张"
+          : "单月用电同比减月末总装机同比：观察当月需求与供给存量增速差"
+      );
+      renderChart("power-balance-chart", {
+        tooltip: { ...tooltipStyle, valueFormatter: (value) => `${Number(value).toFixed(1)}%` },
+        legend: { top: 10, textStyle: { color: "#74808a" } },
+        grid: { left: 56, right: 28, top: 58, bottom: 42 },
+        xAxis: { type: "category", data: rows.map((row) => row.month), ...axisStyle },
+        yAxis: { type: "value", name: "%", ...axisStyle },
+        series: [
+          {
+            name: `${cumulativeMode ? "累计" : "单月"}用电-装机增速差`,
+            type: "bar",
+            barMaxWidth: 18,
+            data: rows.map((row) => +(Number(consumptionYoy(row)) - Number(capacityYoy(row))).toFixed(1)),
+            itemStyle: { color: "#2f7e86", borderRadius: [4, 4, 0, 0] },
+            markLine: { silent: true, symbol: "none", lineStyle: { color: "#f4f1de", type: "dashed" }, data: [{ yAxis: 0 }] }
+          },
+          {
+            name: `${cumulativeMode ? "累计" : "单月"}用电同比`,
+            type: "line",
+            smooth: true,
+            symbolSize: 6,
+            data: rows.map(consumptionYoy),
+            lineStyle: { width: 3, color: "#334e68" },
+            itemStyle: { color: "#334e68" }
+          },
+          {
+            name: "总装机同比",
+            type: "line",
+            smooth: true,
+            symbolSize: 6,
+            data: rows.map(capacityYoy),
+            lineStyle: { width: 2, color: "#d49a3a" },
+            itemStyle: { color: "#d49a3a" }
+          }
+        ]
+      });
+    };
+
+    const renderGenerationTrendChart = () => {
+      const cumulativeMode = powerOverviewMode === "cumulative";
+      setText("power-generation-trend-title", cumulativeMode ? "累计规上发电量及同比" : "单月分电源发电增速");
+      setText(
+        "power-generation-trend-description",
+        cumulativeMode
+          ? "年初至最新月累计规上工业发电量；累计同比使用右轴"
+          : "观察水火替代与新能源出力，辅助判断火电利用小时和水电业绩弹性"
+      );
+      if (cumulativeMode) {
+        const rows = cumulativeHistoryRows.filter((row) => Number.isFinite(row.generation));
+        renderChart("power-generation-trend-chart", {
+          tooltip: { ...tooltipStyle },
+          legend: { top: 8, textStyle: { color: "#74808a", fontSize: 11 } },
+          grid: { left: 58, right: 54, top: 58, bottom: 72 },
+          xAxis: { type: "category", data: rows.map((row) => row.month), ...axisStyle },
+          dataZoom: [
+            { type: "inside", xAxisIndex: 0, start: 0, end: 100 },
+            { type: "slider", xAxisIndex: 0, bottom: 12, height: 18, brushSelect: false }
+          ],
+          yAxis: [
+            { type: "value", name: "亿kWh", ...axisStyle },
+            { type: "value", name: "%", ...axisStyle, splitLine: { show: false } }
+          ],
+          series: [
+            { name: "累计规上发电量", type: "bar", barMaxWidth: 24, data: rows.map((row) => row.generation), itemStyle: { color: "#334e68", borderRadius: [5, 5, 0, 0] } },
+            { name: "累计同比", type: "line", yAxisIndex: 1, smooth: true, symbolSize: 7, data: rows.map((row) => row.generationYoy), lineStyle: { width: 3, color: "#d49a3a" }, itemStyle: { color: "#d49a3a" } }
+          ]
+        });
+        return;
+      }
+      renderChart("power-generation-trend-chart", {
+        tooltip: { ...tooltipStyle, valueFormatter: (value) => value === null || value === undefined ? "-" : `${Number(value).toFixed(1)}%` },
+        legend: { top: 8, itemWidth: 14, itemHeight: 8, textStyle: { color: "#74808a", fontSize: 11 } },
+        grid: { left: 48, right: 24, top: 58, bottom: 72 },
+        xAxis: { type: "category", data: generationTrendRows.map((row) => row.month), ...axisStyle, axisLabel: { ...axisStyle.axisLabel, interval: 1 } },
+        dataZoom: [
+          { type: "inside", xAxisIndex: 0, start: 0, end: 100 },
+          { type: "slider", xAxisIndex: 0, bottom: 12, height: 18, brushSelect: false }
+        ],
+        yAxis: { type: "value", name: "%", ...axisStyle },
+        series: [
+          ["火电", "thermalYoy"],
+          ["水电", "hydroYoy"],
+          ["核电", "nuclearYoy"],
+          ["风电", "windYoy"],
+          ["太阳能", "solarYoy"]
+        ].map(([name, field]) => ({ name, type: "line", smooth: true, showSymbol: false, emphasis: { focus: "series" }, data: generationTrendRows.map((row) => row[field]) }))
+      });
+    };
+
+    const renderAdditionsTrendChart = () => {
+      const cumulativeMode = powerOverviewMode === "cumulative";
+      const sourceFields = cumulativeMode
+        ? [["水电", "hydroNetAdditionGw"], ["火电", "thermalNetAdditionGw"], ["核电", "nuclearNetAdditionGw"], ["风电", "windNetAdditionGw"], ["太阳能", "solarNetAdditionGw"]]
+        : [["水电", "hydro"], ["火电", "thermal"], ["核电", "nuclear"], ["风电", "wind"], ["太阳能", "solar"]];
+      const rows = cumulativeMode ? cumulativeHistoryRows : additionsTrendRows;
+      const latestRow = rows[rows.length - 1] || {};
+      const windValue = cumulativeMode ? Number(latestRow.windNetAdditionGw || 0) : Number(latestRow.wind || 0) / 100;
+      const solarValue = cumulativeMode ? Number(latestRow.solarNetAdditionGw || 0) : Number(latestRow.solar || 0) / 100;
+      const totalValue = cumulativeMode ? Number(latestRow.totalNetAdditionGw || 0) : Number(latestRow.total || 0) / 100;
+      if (totalValue) setText("power-renewable-addition-share", `${latestRow.month} 风光占${cumulativeMode ? "年内净增" : "新增"} ${((windValue + solarValue) / totalValue * 100).toFixed(0)}%`);
+      setText("power-additions-trend-title", cumulativeMode ? "年内净增装机结构" : "单月新增装机结构");
+      setText(
+        "power-additions-trend-description",
+        cumulativeMode
+          ? "按月末装机较上年末差值观察年内累计净增结构；与官方新增装机总量分开"
+          : "跟踪风光供给释放与传统电源补位，判断消纳压力、电价弹性和设备订单景气"
+      );
+      renderChart("power-additions-trend-chart", {
+        tooltip: singleStackItemTooltip("GW"),
+        legend: { top: 8, itemWidth: 14, itemHeight: 8, textStyle: { color: "#74808a", fontSize: 11 } },
+        grid: { left: 48, right: 24, top: 58, bottom: 72 },
+        xAxis: { type: "category", data: rows.map((row) => row.month), ...axisStyle, axisLabel: { ...axisStyle.axisLabel, interval: 1 } },
+        dataZoom: [
+          { type: "inside", xAxisIndex: 0, start: 0, end: 100 },
+          { type: "slider", xAxisIndex: 0, bottom: 12, height: 18, brushSelect: false }
+        ],
+        yAxis: { type: "value", name: "GW", ...axisStyle },
+        series: sourceFields.map(([name, field]) => ({
+          name,
+          type: "bar",
+          stack: cumulativeMode ? "年内净增装机" : "新增装机",
+          barMaxWidth: 26,
+          emphasis: { focus: "series" },
+          data: rows.map((row) => cumulativeMode ? row[field] : +(Number(row[field] || 0) / 100).toFixed(1))
+        }))
+      });
+    };
 
     const industryOptions = [
       { label: "全社会", field: "total", yoyField: "totalYoy" },
-      { label: "一产", field: "primary" },
-      { label: "二产", field: "secondary" },
-      { label: "三产", field: "tertiary" },
-      { label: "居民", field: "residential" }
+      { label: "一产", field: "primary", yoyField: "primaryYoy" },
+      { label: "二产", field: "secondary", yoyField: "secondaryYoy" },
+      { label: "三产", field: "tertiary", yoyField: "tertiaryYoy" },
+      { label: "居民", field: "residential", yoyField: "residentialYoy" }
     ];
-    const industryCumulativeRows = (data.powerConsumptionMonthly || [])
+    const industryMonthlyRows = (data.powerConsumptionMonthly || [])
       .filter((row) => row.total !== null && row.total !== undefined)
       .sort((a, b) => a.month.localeCompare(b.month));
-    const industryCumulativeLookup = new Map((data.powerConsumptionMonthly || []).map((row) => [row.month, row]));
-    const cumulativeIndustryRows = industryCumulativeRows.map((row) => ({
+    const monthlyIndustryRows = industryMonthlyRows.map((row) => ({
       month: row.month,
       label: row.month,
-      values: Object.fromEntries(industryOptions.map((option) => [option.field, row[option.field]]))
+      values: Object.fromEntries(industryOptions.map((option) => [option.field, row[option.field]])),
+      yoyValues: Object.fromEntries(industryOptions.map((option) => [option.field, row[option.yoyField]]))
+    }));
+    const cumulativeIndustryRows = cumulativeHistoryRows.map((row) => ({
+      month: row.month,
+      label: row.month,
+      values: Object.fromEntries(industryOptions.map((option) => [option.field, row[option.field === "total" ? "consumption" : option.field]])),
+      yoyValues: Object.fromEntries(industryOptions.map((option) => [option.field, row[option.field === "total" ? "consumptionYoy" : option.yoyField]]))
     }));
     const industrySelect = document.getElementById("power-industry-select");
     const renderIndustryChart = (label) => {
+      const cumulativeMode = powerOverviewMode === "cumulative";
+      const chartRows = cumulativeMode ? cumulativeIndustryRows : monthlyIndustryRows;
       const option = industryOptions.find((item) => item.label === label) || industryOptions[0];
-      const values = cumulativeIndustryRows.map((row) => row.values[option.field]);
-      const yoyValues = cumulativeIndustryRows.map((row) => {
-        const prior = industryCumulativeLookup.get(`${Number(row.month.slice(0, 4)) - 1}-${row.month.slice(5)}`);
-        const samePeriodLastYear = prior?.[option.field];
-        if (samePeriodLastYear === null || samePeriodLastYear === undefined || !Number(samePeriodLastYear)) return null;
-        return +(((Number(row.values[option.field]) / Number(samePeriodLastYear)) - 1) * 100).toFixed(1);
+      const values = chartRows.map((row) => row.values[option.field]);
+      const yoyValues = chartRows.map((row) => {
+        const storedYoy = row.yoyValues[option.field];
+        return storedYoy !== null && storedYoy !== undefined && Number.isFinite(Number(storedYoy))
+          ? Number(storedYoy)
+          : null;
       });
-      const latestIndex = cumulativeIndustryRows.length - 1;
-      const latestRow = cumulativeIndustryRows[latestIndex] || {};
+      const finiteYoyValues = yoyValues.filter((value) => Number.isFinite(value));
+      const yoyAxisMax = Math.max(
+        5,
+        Math.ceil(Math.max(...finiteYoyValues.map((value) => Math.abs(value)), 0) * 1.2 / 5) * 5
+      );
+      const latestIndex = chartRows.length - 1;
+      const latestRow = chartRows[latestIndex] || {};
       const latestYoy = yoyValues[latestIndex];
       const latestValue = values[latestIndex];
-      setText("power-industry-note", latestRow.month ? `${latestRow.month} ${option.label}当月 ${fmt(latestValue)} 亿kWh，同比 ${pct(latestYoy)}` : "选择产业查看走势");
+      setText("power-industry-title", `分产业${cumulativeMode ? "累计" : "单月"}用电量及同比`);
+      setText("power-industry-note", latestRow.month ? `${latestRow.month} ${option.label}${cumulativeMode ? "累计" : "当月"} ${fmt(latestValue)} 亿kWh，同比 ${pct(latestYoy)}` : "选择产业查看走势");
       renderChart("power-industry-year-chart", {
         tooltip: {
           ...tooltipStyle,
@@ -2215,18 +2405,18 @@
         },
         legend: { top: 8, textStyle: { color: "#74808a", fontSize: 11 } },
         grid: { left: 58, right: 58, top: 58, bottom: 72 },
-        xAxis: { type: "category", data: cumulativeIndustryRows.map((row) => row.month), ...axisStyle },
+        xAxis: { type: "category", data: chartRows.map((row) => row.month), ...axisStyle },
         dataZoom: [
           { type: "inside", xAxisIndex: 0, start: 0, end: 100 },
           { type: "slider", xAxisIndex: 0, bottom: 12, height: 18, brushSelect: false }
         ],
         yAxis: [
           { type: "value", name: "亿kWh", ...axisStyle },
-          { type: "value", name: "%", min: 0, max: (value) => Math.ceil(Math.max(1, value.max) * 1.2), ...axisStyle, splitLine: { show: false } }
+          { type: "value", name: "%", min: -yoyAxisMax, max: yoyAxisMax, ...axisStyle, splitLine: { show: false } }
         ],
         series: [
           {
-            name: option.label,
+            name: `${option.label}${cumulativeMode ? "累计" : ""}`,
             type: "bar",
             barMaxWidth: 28,
             data: values,
@@ -2237,15 +2427,30 @@
             type: "line",
             yAxisIndex: 1,
             smooth: true,
+            showSymbol: true,
             symbolSize: 7,
             data: yoyValues,
             lineStyle: { width: 3, color: "#d49a3a" },
-            itemStyle: { color: "#d49a3a" }
+            itemStyle: { color: "#d49a3a" },
+            label: {
+              show: true,
+              position: "top",
+              color: "#b57516",
+              fontSize: 10,
+              formatter: ({ value }) => value === null || value === undefined ? "" : `${Number(value).toFixed(1)}%`
+            },
+            markLine: {
+              silent: true,
+              symbol: "none",
+              label: { show: false },
+              lineStyle: { color: "rgba(197,166,111,.4)", type: "dashed" },
+              data: [{ yAxis: 0 }]
+            }
           }
         ]
       });
     };
-    if (industrySelect && industryCumulativeRows.length) {
+    if (industrySelect && monthlyIndustryRows.length) {
       const selectedIndustry = setSelectOptions(industrySelect, industryOptions.map((item) => item.label), "二产");
       industrySelect.addEventListener("change", () => renderIndustryChart(industrySelect.value));
       renderIndustryChart(selectedIndustry);
@@ -2263,7 +2468,7 @@
       renderBars("power-consumption-bars", bars, Math.max(...bars.map((item) => item.value || 0)), "green");
     });
 
-    const consumptionStructureRows = (data.powerConsumptionMonthly || [])
+    const monthlyConsumptionStructureRows = (data.powerConsumptionMonthly || [])
       .filter((row) => row.month)
       .slice()
       .sort((a, b) => a.month.localeCompare(b.month));
@@ -2273,38 +2478,44 @@
       { name: "三产", field: "tertiary" },
       { name: "居民", field: "residential" }
     ];
-    renderChart("power-consumption-structure-chart", {
-      tooltip: {
-        ...tooltipStyle,
-        trigger: "axis",
-        axisPointer: { type: "shadow" },
-        formatter: (params) => {
-          const items = Array.isArray(params) ? params : [params];
-          const month = items[0]?.axisValueLabel || items[0]?.axisValue || items[0]?.name || "";
-          return [month, ...items.map((item) => {
-            const value = item.value === null || item.value === undefined
-              ? "-"
-              : Number(item.value).toLocaleString("zh-CN", { maximumFractionDigits: 1 });
-            return `${item.marker}${item.seriesName}：<strong>${value} 亿kWh</strong>`;
-          })].join("<br>");
-        }
-      },
-      legend: { top: 8, textStyle: { color: "#74808a", fontSize: 11 } },
-      grid: { left: 58, right: 24, top: 58, bottom: 72 },
-      xAxis: { type: "category", data: consumptionStructureRows.map((row) => row.month), ...axisStyle },
-      dataZoom: [
-        { type: "inside", xAxisIndex: 0, start: 0, end: 100 },
-        { type: "slider", xAxisIndex: 0, bottom: 12, height: 18, brushSelect: false }
-      ],
-      yAxis: { type: "value", name: "亿kWh", ...axisStyle },
-      series: consumptionStructureSeries.map((item) => ({
-        name: item.name,
-        type: "bar",
-        stack: "industry",
-        barMaxWidth: 28,
-        data: consumptionStructureRows.map((row) => row[item.field])
-      }))
-    });
+    const renderConsumptionStructureChart = () => {
+      const cumulativeMode = powerOverviewMode === "cumulative";
+      const rows = cumulativeMode ? cumulativeHistoryRows : monthlyConsumptionStructureRows;
+      setText("power-consumption-structure-title", `${cumulativeMode ? "累计" : "单月"}用电量结构`);
+      setText("power-consumption-structure-pill", `分产业${cumulativeMode ? "累计" : "单月"}`);
+      renderChart("power-consumption-structure-chart", {
+        tooltip: {
+          ...tooltipStyle,
+          trigger: "axis",
+          axisPointer: { type: "shadow" },
+          formatter: (params) => {
+            const items = Array.isArray(params) ? params : [params];
+            const month = items[0]?.axisValueLabel || items[0]?.axisValue || items[0]?.name || "";
+            return [month, ...items.map((item) => {
+              const value = item.value === null || item.value === undefined
+                ? "-"
+                : Number(item.value).toLocaleString("zh-CN", { maximumFractionDigits: 1 });
+              return `${item.marker}${item.seriesName}：<strong>${value} 亿kWh</strong>`;
+            })].join("<br>");
+          }
+        },
+        legend: { top: 8, textStyle: { color: "#74808a", fontSize: 11 } },
+        grid: { left: 58, right: 24, top: 58, bottom: 72 },
+        xAxis: { type: "category", data: rows.map((row) => row.month), ...axisStyle },
+        dataZoom: [
+          { type: "inside", xAxisIndex: 0, start: 0, end: 100 },
+          { type: "slider", xAxisIndex: 0, bottom: 12, height: 18, brushSelect: false }
+        ],
+        yAxis: { type: "value", name: "亿kWh", ...axisStyle },
+        series: consumptionStructureSeries.map((item) => ({
+          name: item.name,
+          type: "bar",
+          stack: "industry",
+          barMaxWidth: 28,
+          data: rows.map((row) => row[item.field])
+        }))
+      });
+    };
 
     const powerSourceOptions = [
       { label: "火电", field: "thermal", yoyField: "thermalYoy" },
@@ -2321,6 +2532,35 @@
       .reverse();
 
     const renderGenerationSourceChart = (label) => {
+      const cumulativeMode = powerOverviewMode === "cumulative";
+      const sourceToolbar = document.getElementById("power-generation-source-toolbar");
+      if (sourceToolbar) sourceToolbar.classList.toggle("is-hidden", cumulativeMode);
+      setText("power-generation-source-title", cumulativeMode ? "累计规上发电量及同比" : "分电源单月发电量及同比");
+      setText("power-generation-source-pill", cumulativeMode ? "累计总量" : "分电源单月");
+      if (cumulativeMode) {
+        const rows = cumulativeHistoryRows.filter((row) => Number.isFinite(row.generation));
+        const latestRow = rows[rows.length - 1] || {};
+        setText("power-generation-source-note", latestRow.month ? `${latestRow.month} 累计规上发电量 ${fmt(latestRow.generation)} 亿kWh，同比 ${pct(latestRow.generationYoy)}` : "暂无累计发电数据");
+        renderChart("power-generation-source-chart", {
+          tooltip: { ...tooltipStyle },
+          legend: { top: 8, textStyle: { color: "#74808a", fontSize: 11 } },
+          grid: { left: 58, right: 54, top: 58, bottom: 72 },
+          xAxis: { type: "category", data: rows.map((row) => row.month), ...axisStyle },
+          dataZoom: [
+            { type: "inside", xAxisIndex: 0, start: 0, end: 100 },
+            { type: "slider", xAxisIndex: 0, bottom: 12, height: 18, brushSelect: false }
+          ],
+          yAxis: [
+            { type: "value", name: "亿kWh", ...axisStyle },
+            { type: "value", name: "%", ...axisStyle, splitLine: { show: false } }
+          ],
+          series: [
+            { name: "累计规上发电量", type: "bar", barMaxWidth: 24, data: rows.map((row) => row.generation), itemStyle: { color: "#334e68", borderRadius: [5, 5, 0, 0] } },
+            { name: "累计同比", type: "line", yAxisIndex: 1, smooth: true, symbolSize: 7, data: rows.map((row) => row.generationYoy), lineStyle: { width: 3, color: "#d49a3a" }, itemStyle: { color: "#d49a3a" } }
+          ]
+        });
+        return;
+      }
       const source = powerSourceOptions.find((item) => item.label === label) || powerSourceOptions[0];
       const latestRow = generationSourceRows[generationSourceRows.length - 1] || {};
       setText("power-generation-source-note", latestRow.month ? `${latestRow.month} ${source.label}发电同比 ${pct(latestRow[source.yoyField])}；总发电量 ${fmt(latestRow.total)} 亿kWh` : "选择电源查看走势");
@@ -2371,6 +2611,9 @@
     };
 
     const renderCapacitySourceChart = (label) => {
+      const cumulativeMode = powerOverviewMode === "cumulative";
+      setText("power-capacity-source-title", `分电源${cumulativeMode ? "累计" : "月末"}装机及同比`);
+      setText("power-capacity-source-pill", cumulativeMode ? "累计装机" : "月末装机");
       const source = powerSourceOptions.find((item) => item.label === label) || powerSourceOptions[0];
       const values = capacitySourceRows.map((row) => +(Number(row[source.field] || 0) / 10000).toFixed(2));
       const yoyValues = capacitySourceRows.map((row) => {
@@ -2485,14 +2728,36 @@
       renderBars("power-additions-bars", bars, Math.max(...bars.map((item) => item.value || 0)), "green");
     });
 
-    const months = [...new Set([
-      ...data.powerConsumptionMonthly.map((row) => row.month),
-      ...data.powerGenerationMonthly.map((row) => row.month),
-      ...data.installedCapacityMonthly.map((row) => row.month)
-    ])];
     const body = document.getElementById("power-monthly-body");
-    if (body) {
-      body.innerHTML = months.map((month) => {
+    const detailHead = document.getElementById("power-detail-head");
+    const renderPowerDetailTable = () => {
+      if (!body || !detailHead) return;
+      const cumulativeMode = powerOverviewMode === "cumulative";
+      setText("power-detail-title", cumulativeMode ? "累计明细" : "月度明细");
+      setText("power-detail-pill", cumulativeMode ? "最新 5 期累计" : "最新 5 期单月");
+      if (cumulativeMode) {
+        detailHead.innerHTML = "<th>月份</th><th>累计用电量</th><th>累计用电同比</th><th>累计发电量</th><th>累计发电同比</th><th>总装机</th><th>装机同比</th><th>年内净增装机</th>";
+        body.innerHTML = cumulativeHistoryRows.slice().reverse().slice(0, 5).map((row) => `
+          <tr>
+            <td>${row.month}</td>
+            <td>${fmt(row.consumption)}</td>
+            <td>${pct(row.consumptionYoy)}</td>
+            <td>${fmt(row.generation)}</td>
+            <td>${pct(row.generationYoy)}</td>
+            <td>${Number.isFinite(Number(row.capacity)) ? `${fmt(row.capacity / 10000, 2)} 亿kW` : "—"}</td>
+            <td>${pct(row.capacityYoy)}</td>
+            <td>${Number.isFinite(Number(row.totalNetAdditionGw)) ? `${fmt(row.totalNetAdditionGw, 1)} GW` : "—"}</td>
+          </tr>
+        `).join("");
+        return;
+      }
+      const months = [...new Set([
+        ...data.powerConsumptionMonthly.map((row) => row.month),
+        ...data.powerGenerationMonthly.map((row) => row.month),
+        ...data.installedCapacityMonthly.map((row) => row.month)
+      ])];
+      detailHead.innerHTML = "<th>月份</th><th>单月全社会用电量</th><th>单月用电同比</th><th>单月发电量</th><th>单月发电同比</th><th>月末总装机</th><th>装机同比</th><th>单月新增装机</th>";
+      body.innerHTML = months.slice(0, 5).map((month) => {
         const c = findByMonth(data.powerConsumptionMonthly, month);
         const g = findByMonth(data.powerGenerationMonthly, month);
         const cap = findByMonth(data.installedCapacityMonthly, month);
@@ -2510,7 +2775,23 @@
           </tr>
         `;
       }).join("");
-    }
+    };
+
+    const renderNationalPowerMode = (mode) => {
+      powerOverviewMode = mode === "cumulative" && cumulativeOverview ? "cumulative" : "monthly";
+      renderPowerOverview(powerOverviewMode);
+      renderBalanceChart();
+      renderGenerationTrendChart();
+      renderAdditionsTrendChart();
+      if (industrySelect) renderIndustryChart(industrySelect.value);
+      renderConsumptionStructureChart();
+      renderGenerationSourceChart(generationSourceSelect?.value || "火电");
+      renderCapacitySourceChart(capacitySourceSelect?.value || "火电");
+      renderPowerDetailTable();
+    };
+    if (overviewCumulativeButton) overviewCumulativeButton.addEventListener("click", () => renderNationalPowerMode("cumulative"));
+    if (overviewMonthlyButton) overviewMonthlyButton.addEventListener("click", () => renderNationalPowerMode("monthly"));
+    renderNationalPowerMode(powerOverviewMode);
     renderProvinceCapacity();
   };
 
@@ -2539,11 +2820,6 @@
     renderHydroPage();
     renderPricePage();
     renderPowerPage();
-    const nationalMonthlyPanel = document.getElementById("power-monthly-panel");
-    const provinceCapacitySection = document.getElementById("province-capacity-section");
-    if (nationalMonthlyPanel && provinceCapacitySection) {
-      provinceCapacitySection.parentNode.insertBefore(nationalMonthlyPanel, provinceCapacitySection);
-    }
     enhanceWideTables();
     normalizeVisibleTimeText();
     waitForEcharts();

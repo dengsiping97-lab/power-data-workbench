@@ -1385,6 +1385,13 @@ tbody tr:hover { background: #eef3f6; }
   gap: 10px;
   flex-wrap: wrap;
 }
+.province-mode-switch {
+  flex: 0 0 auto;
+  margin-right: 4px;
+}
+.province-mode-switch .segment {
+  min-width: 58px;
+}
 .province-master-select label {
   color: var(--ink-500, #74808a);
   font-size: 13px;
@@ -1460,6 +1467,8 @@ tbody tr:hover { background: #eef3f6; }
 
 @media (max-width: 720px) {
   .province-master-select { width: 100%; justify-content: flex-start; }
+  .province-mode-switch { width: 100%; margin-right: 0; }
+  .province-mode-switch .segment { flex: 1; }
   .province-master-select select { flex: 1; min-width: 120px; }
   .province-profile-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px 12px 0; }
   .province-rank-chart { height: 560px !important; }

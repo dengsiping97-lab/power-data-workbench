@@ -1,5 +1,5 @@
 window.COAL_DATA = {
-  "updatedAt": "2026-07-26",
+  "updatedAt": "2026-08-01",
   "source": {
     "provider": "Wind EDB + 华源煤炭补充工作簿",
     "indexId": "S5101377",
@@ -24,8 +24,8 @@ window.COAL_DATA = {
   },
   "coverage": {
     "firstDate": "2020-01-02",
-    "lastDate": "2026-07-24",
-    "rowCount": 1606,
+    "lastDate": "2026-07-31",
+    "rowCount": 1611,
     "years": [
       2020,
       2021,
@@ -37,15 +37,15 @@ window.COAL_DATA = {
     ]
   },
   "latest": {
-    "date": "2026-07-24",
+    "date": "2026-07-31",
     "price": 825,
-    "monthAgoDate": "2026-06-24",
-    "monthAgoPrice": 845,
-    "monthChangePct": -2.4,
-    "yearAgoDate": "2025-07-24",
-    "yearAgoPrice": 651,
-    "yearChangePct": 26.7,
-    "ytdAverage": 774.85
+    "monthAgoDate": "2026-07-01",
+    "monthAgoPrice": 824,
+    "monthChangePct": 0.1,
+    "yearAgoDate": "2025-07-31",
+    "yearAgoPrice": 660,
+    "yearChangePct": 25,
+    "ytdAverage": 776.6
   },
   "periodTable": [
     {
@@ -84,7 +84,7 @@ window.COAL_DATA = {
         "2023": 866.19,
         "2024": 848.09,
         "2025": 672.46,
-        "2026": 810.94
+        "2026": 814
       }
     },
     {
@@ -110,7 +110,7 @@ window.COAL_DATA = {
         "2023": 965.34,
         "2024": 854.92,
         "2025": 696.88,
-        "2026": 774.85
+        "2026": 776.6
       }
     }
   ],
@@ -2725,7 +2725,7 @@ window.COAL_DATA = {
       {
         "year": 2026,
         "firstDate": "2026-01-04",
-        "lastDate": "2026-07-24",
+        "lastDate": "2026-07-31",
         "values": [
           null,
           null,
@@ -2933,13 +2933,13 @@ window.COAL_DATA = {
           825,
           825,
           825,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
+          825,
+          825,
+          825,
+          825,
+          825,
+          825,
+          825,
           null,
           null,
           null,
@@ -3517,7 +3517,7 @@ window.COAL_DATA = {
       {
         "year": 2026,
         "firstDate": "2026-01-04",
-        "lastDate": "2026-07-24",
+        "lastDate": "2026-07-31",
         "values": [
           null,
           699.6,
@@ -3549,7 +3549,7 @@ window.COAL_DATA = {
           795.8,
           819,
           825,
-          null,
+          825,
           null,
           null,
           null,
@@ -10011,6 +10011,26 @@ window.COAL_DATA = {
     ],
     [
       "2026-07-24",
+      825
+    ],
+    [
+      "2026-07-27",
+      825
+    ],
+    [
+      "2026-07-28",
+      825
+    ],
+    [
+      "2026-07-29",
+      825
+    ],
+    [
+      "2026-07-30",
+      825
+    ],
+    [
+      "2026-07-31",
       825
     ]
   ],

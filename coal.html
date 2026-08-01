@@ -52,12 +52,12 @@
         </div>
         <div class="module-hero-actions">
           <a class="module-hero-back" href="index.html">← 返回跟踪总览</a>
-          <div class="module-hero-card"><span>当前已接入</span><strong>秦皇岛港 Q5500</strong><small>Wind主序列；2021异常区间采用华源煤炭工作簿补充</small></div>
+          <div class="module-hero-card"><span>当前已接入</span><strong>秦皇岛港 Q5500</strong><small>2021年异常区间已按同口径数据校正</small></div>
         </div>
       </header>
 
       <div class="summary-grid coal-summary-grid">
-        <div class="summary"><div class="label">最新煤价</div><div class="value" id="coal-latest-price">加载中</div><div class="note" id="coal-latest-date">读取Wind数据</div></div>
+        <div class="summary"><div class="label">最新煤价</div><div class="value" id="coal-latest-price">加载中</div><div class="note" id="coal-latest-date">读取最新数据</div></div>
         <div class="summary"><div class="label">年初至今均价</div><div class="value" id="coal-ytd-average">加载中</div><div class="note">日度报价算术平均</div></div>
         <div class="summary"><div class="label">近30日变化</div><div class="value" id="coal-month-change">加载中</div><div class="note" id="coal-month-change-note">按最近可得报价比较</div></div>
         <div class="summary"><div class="label">历史覆盖</div><div class="value" id="coal-history-count">加载中</div><div class="note" id="coal-history-range">读取数据范围</div></div>
@@ -69,7 +69,6 @@
             <h2 id="coal-figure-title">秦皇岛港 Q5500 动力末煤价格季节性</h2>
             <p>上方为季度及年度均价，下方默认展示周均平滑曲线；可切换查看原始日度轨迹</p>
           </div>
-          <span class="pill coal-source-pill">Wind + 华源补充</span>
         </div>
         <div class="coal-figure-body">
           <div class="coal-table-scroll" role="region" aria-label="煤价季度与年度均价表">
@@ -87,7 +86,7 @@
           </div>
           <div id="coal-quality-note" class="coal-quality-note" role="note"></div>
           <div id="coal-seasonality-chart" class="coal-seasonality-chart" role="img" aria-label="2020年至2026年秦皇岛港Q5500煤价季节性曲线"></div>
-          <div class="coal-source-note" id="coal-source-note">数据来源与截止日期加载中...</div>
+          <div class="coal-source-note" id="coal-data-note">数据覆盖与计算口径加载中...</div>
         </div>
       </section>
 

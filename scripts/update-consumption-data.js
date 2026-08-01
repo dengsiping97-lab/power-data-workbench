@@ -13,7 +13,9 @@ const nationalPath = path.join(
   "wiki", "行业", "公用事业", "数据库", "消纳数据", "data", "新能源消纳_全国月度.csv"
 );
 const workbenchPath = path.join(siteRoot, "assets", "workbench-data.js");
-const outputPath = path.join(siteRoot, "assets", "consumption-data.js");
+const outputPath = process.env.CONSUMPTION_OUTPUT_PATH
+  ? path.resolve(process.env.CONSUMPTION_OUTPUT_PATH)
+  : path.join(siteRoot, "assets", "consumption-data.js");
 
 function parseCsv(text) {
   const rows = [];
@@ -77,7 +79,8 @@ const utilization = utilizationSource
     windMonthRate: numberOrNull(row.wind_month_pct),
     windCumulativeRate: numberOrNull(row.wind_cumulative_pct),
     solarMonthRate: numberOrNull(row.solar_month_pct),
-    solarCumulativeRate: numberOrNull(row.solar_cumulative_pct)
+    solarCumulativeRate: numberOrNull(row.solar_cumulative_pct),
+    scope: String(row.notes || "").includes("国网区域") ? "国网区域（不含蒙西）" : "全国/原区域口径"
   }))
   .sort((a, b) => a.month.localeCompare(b.month) || a.region.localeCompare(b.region, "zh-Hans-CN"));
 
@@ -160,14 +163,16 @@ const output = {
       solar: latestCumulativeCoverage.filter((row) => row.solarCumulativeRate !== null).length
     }
   },
+  latestUtilizationScope: "国网区域（不含蒙西）；不覆盖南网省区",
   sources: {
-    utilization: "iFinD 优先，Wind 与官方整理值仅用于历史补缺和复核",
+    utilization: "2026-06为用户提供国网区域表（不含蒙西）；历史序列采用iFinD优先，Wind与官方整理值用于补缺和复核",
     generation: "国家统计局规模以上工业发电量口径，经金融数据库整理",
     capacity: "全国全口径累计装机，经金融数据库整理",
     utilizationHours: "全国累计利用小时，经金融数据库整理"
   },
   datasets: [
     { module: "新能源消纳", name: "新能源利用率_月度主表.csv", grain: "区域-月", status: "已接入消纳页" },
+    { module: "新能源消纳", name: "新能源利用率_国网区域_2026年1-6月.csv", grain: "国网合计/大区/区域", status: "2026-06已接入，范围不含蒙西" },
     { module: "新能源消纳", name: "新能源消纳_全国月度.csv", grain: "全国-电源-月-指标", status: "已接入消纳页" }
   ],
   nationalUtilization: utilization.filter((row) => row.region === "全国"),
