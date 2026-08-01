@@ -6,6 +6,7 @@
   const IS_LOCAL_PREVIEW = !FORCE_GATE && (
     location.protocol === "file:" || LOCAL_HOSTS.has(location.hostname)
   );
+  let loadingPromise = null;
   if (!IS_LOCAL_PREVIEW) document.documentElement.classList.add("access-pending");
 
   const readSession = () => {
@@ -14,7 +15,7 @@
   };
   const writeSession = (value) => {
     try { sessionStorage.setItem(SESSION_KEY, value); }
-    catch { /* file:// and privacy modes may block storage */ }
+    catch { /* privacy modes may block storage */ }
   };
   const clearSession = () => {
     try { sessionStorage.removeItem(SESSION_KEY); }
@@ -27,10 +28,28 @@
     return [...new Uint8Array(hash)].map((part) => part.toString(16).padStart(2, "0")).join("");
   };
 
-  const unlock = ({ showLogout = true } = {}) => {
-    document.documentElement.classList.remove("access-pending");
-    document.body.classList.remove("access-gate-ready");
-    document.getElementById("access-gate")?.remove();
+  const waitForDom = () => document.readyState === "loading"
+    ? new Promise((resolve) => document.addEventListener("DOMContentLoaded", resolve, { once: true }))
+    : Promise.resolve();
+
+  const ensureLoadingPanel = () => {
+    let panel = document.getElementById("site-loading");
+    if (panel) return panel;
+    panel = document.createElement("div");
+    panel.id = "site-loading";
+    panel.className = "site-loading";
+    panel.innerHTML = `
+      <div class="site-loading-card" role="status" aria-live="polite">
+        <span class="site-loading-spinner" aria-hidden="true"></span>
+        <strong>正在加载工作台</strong>
+        <p data-loading-message>首次打开可能需要几秒，请保持页面开启。</p>
+        <button type="button" data-loading-retry hidden>重新加载</button>
+      </div>`;
+    document.body.appendChild(panel);
+    return panel;
+  };
+
+  const addChrome = ({ showLogout }) => {
     if (showLogout && !document.querySelector(".access-gate-logout")) {
       const logout = document.createElement("button");
       logout.className = "access-gate-logout";
@@ -50,13 +69,62 @@
     }
   };
 
+  const loadDeferredScript = (placeholder) => new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    [...placeholder.attributes].forEach((attribute) => {
+      if (!["type", "data-access-src", "data-access-script"].includes(attribute.name)) {
+        script.setAttribute(attribute.name, attribute.value);
+      }
+    });
+    const src = placeholder.dataset.accessSrc;
+    if (src) {
+      script.src = src;
+      script.addEventListener("load", resolve, { once: true });
+      script.addEventListener("error", () => reject(new Error(src)), { once: true });
+    } else {
+      script.textContent = placeholder.textContent;
+    }
+    placeholder.replaceWith(script);
+    if (!src) resolve();
+  });
+
+  const startDeferredLoad = ({ showLogout = true } = {}) => {
+    if (loadingPromise) return loadingPromise;
+    loadingPromise = (async () => {
+      await waitForDom();
+      document.body.classList.add("access-gate-ready");
+      document.getElementById("access-gate")?.remove();
+      const panel = ensureLoadingPanel();
+      const message = panel.querySelector("[data-loading-message]");
+      const retry = panel.querySelector("[data-loading-retry]");
+      try {
+        const scripts = [...document.querySelectorAll("script[data-access-src], script[data-access-script]")];
+        for (const script of scripts) await loadDeferredScript(script);
+        panel.remove();
+        document.documentElement.classList.remove("access-pending");
+        document.body.classList.remove("access-gate-ready");
+        addChrome({ showLogout });
+        window.__POWER_WORKBENCH_DEFERRED_READY__ = true;
+        window.dispatchEvent(new Event("access-scripts-ready"));
+      } catch (error) {
+        panel.classList.add("is-error");
+        panel.querySelector("strong").textContent = "页面资源加载失败";
+        message.textContent = "网络可能短暂中断，请点击重新加载。已输入的口令在当前页面会话中保留。";
+        retry.hidden = false;
+        retry.addEventListener("click", () => location.reload(), { once: true });
+        window.__POWER_WORKBENCH_DEFERRED_ERROR__ = error.message;
+      }
+    })();
+    return loadingPromise;
+  };
+
   const mountGate = () => {
     if (IS_LOCAL_PREVIEW) {
-      unlock({ showLogout: false });
+      startDeferredLoad({ showLogout: false });
       return;
     }
     if (readSession() === PASSWORD_HASH) {
-      unlock();
+      startDeferredLoad();
       return;
     }
 
@@ -90,7 +158,7 @@
         return;
       }
       writeSession(PASSWORD_HASH);
-      unlock();
+      startDeferredLoad();
     });
   };
 

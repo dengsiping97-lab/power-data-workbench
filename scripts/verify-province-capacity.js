@@ -35,6 +35,7 @@ const server = http.createServer((request, response) => {
   }));
   await page.addInitScript(([key, value]) => sessionStorage.setItem(key, value), [sessionKey, passwordHash]);
   await page.goto(`http://127.0.0.1:${server.address().port}/power.html`, { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => window.__POWER_WORKBENCH_DEFERRED_READY__ === true);
   await page.waitForSelector("#province-capacity-body tr");
   assert(await page.locator("#access-gate").count() === 0, "access gate did not honor existing session");
   assert(await page.locator("#province-capacity-province option").count() === 31, "province selector mismatch");
@@ -66,6 +67,7 @@ const server = http.createServer((request, response) => {
   assert((await page.locator("#province-capacity-body").innerText()).includes("—"), "missing values were not rendered explicitly");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => window.__POWER_WORKBENCH_DEFERRED_READY__ === true);
   await page.waitForSelector("#province-capacity-province");
   const mobileOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   assert(mobileOverflow <= 1, `mobile page overflow: ${mobileOverflow}px`);

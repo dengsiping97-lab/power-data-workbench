@@ -7,7 +7,7 @@
   <link rel="icon" type="image/jpeg" href="assets/qiya-avatar.jpg?v=20260717-1">
   <link rel="apple-touch-icon" href="assets/qiya-avatar.jpg?v=20260717-1">
   <link rel="stylesheet" href="assets/dashboard-v2.css?v=20260716-fixed-sidebar-3">
-<link rel="stylesheet" href="assets/access-gate.css?v=20260716-1"><script src="assets/access-gate.js?v=20260721-loading-1"></script>
+<link rel="stylesheet" href="assets/access-gate.css?v=20260801-stability-1"><script src="assets/access-gate.js?v=20260801-stability-1"></script>
   <style>
     .company-page { max-width: 1180px; margin: 0 auto; padding: 34px 28px 56px; }
     .page-top { display: flex; justify-content: space-between; gap: 18px; align-items: flex-start; margin-bottom: 22px; }
@@ -141,9 +141,9 @@
     </section>
 
   </main>
-  <script src="assets/workbench-data.js?v=20260727-hydro-weather-w30-public-1"></script>
-  <script src="assets/echarts-loader.js?v=20260721-1"></script>
-  <script>
+  <script data-access-src="assets/workbench-data.js?v=20260801-stability-1"></script>
+  <script data-access-src="assets/echarts-loader.js?v=20260801-stability-1"></script>
+  <script type="application/x-access-deferred" data-access-script>
     const renderCompanyChartsWhenReady = (render) => {
       if (window.echarts) return render();
       window.addEventListener("echarts-ready", render, { once: true });
@@ -266,7 +266,7 @@
       if (note) note.textContent = item.note;
     }
 
-    document.addEventListener("DOMContentLoaded", () => {
+    const initializeCompanyCharts = () => {
       const selector = document.getElementById("company-weekly-select");
       if (selector) {
         selector.innerHTML = companyYtdWeeklyCharts.map((item) => `<option value="${item.key}">${item.name}</option>`).join("");
@@ -274,7 +274,9 @@
       }
       renderCompanyChartsWhenReady(() => renderCompanyYtdWeeklyChart("changjiang"));
       window.addEventListener("resize", () => companyYtdWeeklyChart && companyYtdWeeklyChart.resize());
-    });
+    };
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initializeCompanyCharts, { once: true });
+    else initializeCompanyCharts();
   </script>
 </body>
 </html>

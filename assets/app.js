@@ -347,6 +347,7 @@
   };
 
   const renderDashboard = () => {
+    if (!document.getElementById("metric-hydro-signal")) return;
     const latestWeek = data.hydroWeeklyLatest[0];
     const hydroRelease = data.hydroWeeklyRelease || null;
     const threeGorges = data.hydroWeeklyLatest.find((row) => row.station === "三峡") || latestWeek;
@@ -644,6 +645,7 @@
   };
 
   const renderDataCatalog = () => {
+    if (!document.getElementById("p0-dataset-body")) return;
     const p0Datasets = [...data.datasets.p0, ...(consumptionData?.datasets || [])];
     setText("summary-p0-count", `${p0Datasets.length}`);
     setText("summary-p1-count", `${data.datasets.p1.length}`);
@@ -663,6 +665,7 @@
   };
 
   const renderHydroPage = () => {
+    if (!document.getElementById("hydro-page-week")) return;
     const latestWeek = data.hydroWeeklyLatest[0];
     const latestHour = data.hydroHourlyLatest[0];
     const release = data.hydroWeeklyRelease || null;
@@ -1117,6 +1120,7 @@
   };
 
   const renderPricePage = () => {
+    if (!document.getElementById("price-page-date")) return;
     const latestSpot = data.spotWeeklyLatest?.reduce((latest, row) => !latest || weekEndDate(row) > weekEndDate(latest) ? row : latest, null);
     const avgRealtime = data.spotWeeklyLatest.reduce((sum, row) => sum + row.spotAvg, 0) / data.spotWeeklyLatest.length;
     const latestDayAheadDate = data.freshness?.dayAheadDaily || data.dayAheadDailyLatest?.[0]?.date || null;
@@ -2135,6 +2139,7 @@
   };
 
   const renderPowerPage = () => {
+    if (!document.getElementById("power-overview-cumulative")) return;
     if (!data.powerConsumptionMonthly || !data.powerGenerationMonthly || !data.installedCapacityMonthly) return;
     const consumption = data.powerConsumptionMonthly[0];
     const generation = data.powerGenerationMonthly[0];
@@ -2795,7 +2800,7 @@
     renderProvinceCapacity();
   };
 
-  document.addEventListener("DOMContentLoaded", () => {
+  const initializeApp = () => {
     installPercentColorizer();
     setupPageRange("hydro-history-range", "workbench-range-hydro", [
       { key: "hydroWeeklyHistory", field: "weekStart" }
@@ -2828,5 +2833,7 @@
       window.clearTimeout(resizeTimer);
       resizeTimer = window.setTimeout(() => chartInstances.forEach((chart) => chart.resize()), 120);
     });
-  });
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initializeApp, { once: true });
+  else initializeApp();
 })();

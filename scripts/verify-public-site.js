@@ -217,6 +217,7 @@ const server = http.createServer((request, response) => {
   page.on("pageerror", (error) => pageErrors.push(error.message));
 
   await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => window.__POWER_WORKBENCH_DEFERRED_READY__ === true);
   assert(await page.locator("#access-gate").count() === 0, "access gate did not honor existing local session");
   await page.waitForFunction(() => document.querySelector("#watch-power")?.textContent.includes("总装机同比"));
   assert((await page.locator("#watch-power").innerText()).includes("较上月回落 0.2pct"), "homepage capacity momentum mismatch");
@@ -270,8 +271,10 @@ const server = http.createServer((request, response) => {
 
   for (const [pageName, rangeId] of [["hydro.html", "hydro-history-range"], ["price.html", "price-history-range"], ["consumption.html", "consumption-history-range"], ["power.html", "power-history-range"], ["weather.html", "weather-history-range"]]) {
     await page.goto(`http://127.0.0.1:${port}/${pageName}`, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => window.__POWER_WORKBENCH_DEFERRED_READY__ === true);
     assert(await page.locator("#access-gate").count() === 0, `${pageName} unexpectedly locked in same session`);
     await page.waitForSelector(`#${rangeId}`);
+    await page.waitForFunction((id) => document.querySelectorAll(`#${id} option`).length === 4, rangeId);
     assert(await page.locator(`#${rangeId} option`).count() === 4, `${pageName} range options missing`);
     if (pageName === "hydro.html") {
       const hydro = loadWindowValue("assets/workbench-data.js", "WORKBENCH_DATA");
