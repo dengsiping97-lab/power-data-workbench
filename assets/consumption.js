@@ -244,7 +244,7 @@
     renderUtilizationHoursComparison(energy, label);
   }
 
-  document.addEventListener("DOMContentLoaded", () => {
+  const initializeConsumption = () => {
     setupRange();
     renderSummary();
     const nationalPeriod = document.getElementById("consumption-national-period-type");
@@ -271,5 +271,7 @@
       window.clearTimeout(resizeTimer);
       resizeTimer = window.setTimeout(() => charts.forEach((chart) => chart.resize()), 120);
     });
-  });
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initializeConsumption, { once: true });
+  else initializeConsumption();
 })();

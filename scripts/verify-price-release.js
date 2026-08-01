@@ -93,11 +93,11 @@ const updatePriceJs = fs.readFileSync(path.join(siteRoot, "scripts", "update-pri
 assert(indexHtml.includes('id="weekly-brief-title"'), "homepage weekly brief missing");
 assert(indexHtml.includes('id="watch-price"'), "homepage price watch missing");
 assert(/id="metric-spot">[0-9.]+/.test(indexHtml), "homepage price fallback missing");
-const indexCacheVersion = indexHtml.match(/workbench-data\.js\?v=([^"]+)/)?.[1];
+const indexCacheVersion = indexHtml.match(/home-data\.js\?v=([^"]+)/)?.[1];
 const priceCacheVersion = priceHtml.match(/workbench-data\.js\?v=([^"]+)/)?.[1];
-assert(indexCacheVersion, "homepage workbench data cache version missing");
+assert(indexCacheVersion, "homepage lightweight data cache version missing");
 assert(priceCacheVersion, "price page workbench data cache version missing");
-assert(indexCacheVersion === priceCacheVersion, "workbench data cache versions differ across pages");
+assert(indexCacheVersion === priceCacheVersion, "stability cache versions differ across pages");
 [
   'id="price-grain-weekly"',
   'id="price-grain-monthly"',
