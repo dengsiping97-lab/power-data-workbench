@@ -1,7 +1,12 @@
 (() => {
   const SESSION_KEY = "power-workbench-access-v1";
   const PASSWORD_HASH = "dc0827d04c287bc86f24fe745b01e4e0e0a806d5a5e46c9f651dfbb9846238f2";
-  document.documentElement.classList.add("access-pending");
+  const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+  const FORCE_GATE = new URLSearchParams(location.search).has("verify-access-gate");
+  const IS_LOCAL_PREVIEW = !FORCE_GATE && (
+    location.protocol === "file:" || LOCAL_HOSTS.has(location.hostname)
+  );
+  if (!IS_LOCAL_PREVIEW) document.documentElement.classList.add("access-pending");
 
   const readSession = () => {
     try { return sessionStorage.getItem(SESSION_KEY); }
@@ -22,19 +27,21 @@
     return [...new Uint8Array(hash)].map((part) => part.toString(16).padStart(2, "0")).join("");
   };
 
-  const unlock = () => {
+  const unlock = ({ showLogout = true } = {}) => {
     document.documentElement.classList.remove("access-pending");
     document.body.classList.remove("access-gate-ready");
     document.getElementById("access-gate")?.remove();
-    const logout = document.createElement("button");
-    logout.className = "access-gate-logout";
-    logout.type = "button";
-    logout.textContent = "退出访问";
-    logout.addEventListener("click", () => {
-      clearSession();
-      location.reload();
-    });
-    document.body.appendChild(logout);
+    if (showLogout && !document.querySelector(".access-gate-logout")) {
+      const logout = document.createElement("button");
+      logout.className = "access-gate-logout";
+      logout.type = "button";
+      logout.textContent = "退出访问";
+      logout.addEventListener("click", () => {
+        clearSession();
+        location.reload();
+      });
+      document.body.appendChild(logout);
+    }
     if (!document.querySelector(".site-disclaimer")) {
       const disclaimer = document.createElement("footer");
       disclaimer.className = "site-disclaimer";
@@ -44,6 +51,10 @@
   };
 
   const mountGate = () => {
+    if (IS_LOCAL_PREVIEW) {
+      unlock({ showLogout: false });
+      return;
+    }
     if (readSession() === PASSWORD_HASH) {
       unlock();
       return;

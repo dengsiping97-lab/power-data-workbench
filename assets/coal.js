@@ -47,21 +47,13 @@
         const title = partial
           ? `截至${data.latest.date}的部分期均价`
           : supplemented
-            ? "包含华源煤炭工作簿补充的2021-07-09至2021-12-22数据"
+            ? "包含2021-07-09至2021-12-22校正数据"
             : "";
         return `<td class="${classes}" title="${title}">${fmt(row.values[year])}</td>`;
       }).join("");
       return `<tr class="${annual ? "annual-row" : ""}"><th scope="row">${row.label}</th>${cells}</tr>`;
     }).join("");
   }
-
-  setText(
-    "coal-source-note",
-    `注：主数据来源 Wind EDB，指标 ${data.source.primary.indexId}「${data.source.primary.metricName}」；` +
-      `${data.source.supplement.startDate} 至 ${data.source.supplement.endDate}的${data.source.supplement.observations}个冻结观测值，按华源煤炭工作簿「${data.source.supplement.metricName}」逐日替换（表中†）。` +
-      `全序列覆盖 ${data.coverage.firstDate} 至 ${data.coverage.lastDate}。` +
-      `${currentYear}年${currentQuarter}及全年/YTD均价为截至${data.latest.date}的部分期数据；非报价日沿用上一有效报价，仅用于季节性曲线连续展示。`
-  );
 
   const moduleGrid = document.getElementById("coal-module-grid");
   if (moduleGrid) {
@@ -73,6 +65,13 @@
       </article>
     `).join("");
   }
+
+  setText(
+    "coal-data-note",
+    `注：全序列覆盖 ${data.coverage.firstDate} 至 ${data.coverage.lastDate}。` +
+      `${currentYear}年${currentQuarter}及全年/YTD均价为截至${data.latest.date}的部分期数据；` +
+      `非报价日沿用上一有效报价，仅用于季节性曲线连续展示。`
+  );
 
   const colors = {
     2020: "#999999",
@@ -90,22 +89,22 @@
   let chart = null;
   let currentMode = "weekly";
 
-  const legendNode = document.getElementById("coal-year-legend");
-  if (legendNode) {
-    legendNode.innerHTML = years.map((year) => `
-      <button type="button" class="coal-legend-button" data-year="${year}" data-current="${year === currentYear}" aria-pressed="true" style="--coal-year-color:${colors[year]}">${year}</button>
-    `).join("");
-  }
-
   const qualityNote = document.getElementById("coal-quality-note");
   const flatFlag = data.qualityFlags?.find((flag) => flag.type === "longFlatRun");
   const replacementFlag = data.qualityFlags?.find((flag) => flag.type === "sourceReplacement");
   if (qualityNote) {
     qualityNote.textContent = replacementFlag
-      ? `数据修正：${replacementFlag.startDate}—${replacementFlag.endDate}的${replacementFlag.observations}个Wind冻结观测值，已按华源煤炭同口径工作簿逐日替换；其余日期仍使用Wind S5101377。`
+      ? `数据修正：${replacementFlag.startDate}—${replacementFlag.endDate}的${replacementFlag.observations}个冻结观测值已按同口径数据逐日校正。`
       : flatFlag
-        ? `数据提示：${flatFlag.startDate}—${flatFlag.endDate}，Wind原始序列共有${flatFlag.observations}个观测值连续报${fmt(flatFlag.value)}元/吨。`
-        : "曲线按已核验数据源计算，未对缺失区间进行主观插值。";
+        ? `数据提示：${flatFlag.startDate}—${flatFlag.endDate}共有${flatFlag.observations}个观测值连续报${fmt(flatFlag.value)}元/吨。`
+        : "曲线按已核验数据计算，未对缺失区间进行主观插值。";
+  }
+
+  const legendNode = document.getElementById("coal-year-legend");
+  if (legendNode) {
+    legendNode.innerHTML = years.map((year) => `
+      <button type="button" class="coal-legend-button" data-year="${year}" data-current="${year === currentYear}" aria-pressed="true" style="--coal-year-color:${colors[year]}">${year}</button>
+    `).join("");
   }
 
   const chartSource = () => currentMode === "weekly" ? data.weeklySeasonality : data.seasonality;

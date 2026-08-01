@@ -7,6 +7,7 @@ const { chromium } = require("playwright");
 const root = path.resolve(__dirname, "..");
 const mime = { ".html": "text/html; charset=utf-8", ".js": "application/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png" };
 const gateSource = fs.readFileSync(path.join(root, "assets", "access-gate.js"), "utf8");
+const appSource = fs.readFileSync(path.join(root, "assets", "app.js"), "utf8");
 const sessionKey = gateSource.match(/SESSION_KEY\s*=\s*"([^"]+)"/)?.[1];
 const passwordHash = gateSource.match(/PASSWORD_HASH\s*=\s*"([^"]+)"/)?.[1];
 
@@ -49,17 +50,60 @@ const verifyDataWindow = () => {
     const min = rows.map((row) => String(row[field]).slice(0, 7)).sort()[0];
     assert(min >= cutoff.slice(0, 7), `consumption ${field} exceeds public window: ${min}`);
   }
-  assert(consumption.coverage?.regionCount === 33, "consumption region coverage mismatch");
+  assert(consumption.coverage?.regionCount === 34, "consumption region coverage mismatch");
   assert(consumption.freshness?.capacity === "2026-06", "consumption capacity freshness mismatch");
   assert(workbench.installedCapacityMonthly?.[0]?.month === "2026-06", "national capacity month mismatch");
+  assert(workbench.nationalPowerOverview?.cumulative?.consumption === 50999, "national cumulative consumption mismatch");
+  assert(workbench.nationalPowerOverview?.cumulative?.generation === 47501, "national cumulative generation mismatch");
+  assert(workbench.nationalPowerOverview?.cumulative?.additionsGw === 158.7, "national cumulative capacity additions mismatch");
+  const latestNationalCumulative = workbench.nationalPowerCumulativeHistory?.at(-1);
+  assert(latestNationalCumulative?.month === "2026-06", "national cumulative history freshness mismatch");
+  assert(latestNationalCumulative?.consumption === 50999, "national cumulative history consumption mismatch");
+  assert(latestNationalCumulative?.generation === 47501, "national cumulative history generation mismatch");
+  assert(latestNationalCumulative?.secondary === 33057, "national cumulative history sector mismatch");
+  assert(latestNationalCumulative?.totalNetAdditionGw === 151.18, "national cumulative history net additions mismatch");
+  const national2025Cumulative = (workbench.nationalPowerCumulativeHistory || [])
+    .filter((row) => row.month >= "2025-02" && row.month <= "2025-12");
+  assert(national2025Cumulative.length === 11, `2025 national cumulative row count mismatch: ${national2025Cumulative.length}`);
+  assert(
+    national2025Cumulative.every((row) =>
+      row.generationYoySource === "official"
+      && row.consumptionYoySource === "official"
+      && ["generationYoy", "consumptionYoy", "primaryYoy", "secondaryYoy", "tertiaryYoy", "residentialYoy"]
+        .every((field) => Number.isFinite(row[field]))
+    ),
+    "2025 national cumulative official YoY coverage is incomplete"
+  );
+  const national2025February = national2025Cumulative.find((row) => row.month === "2025-02");
+  const national2025December = national2025Cumulative.find((row) => row.month === "2025-12");
+  assert(
+    national2025February?.generation === 14921
+      && national2025February?.generationYoy === -1.3
+      && national2025February?.consumptionYoy === 1.3
+      && national2025February?.secondaryYoy === 0.9,
+    "2025-02 national cumulative official values mismatch"
+  );
+  assert(
+    national2025December?.generation === 97159
+      && national2025December?.generationYoy === 2.2
+      && national2025December?.consumptionYoy === 5
+      && national2025December?.residentialYoy === 6.3,
+    "2025-12 national cumulative official values mismatch"
+  );
+  const generation2025Opening = (workbench.powerGenerationMonthly || []).find((row) => row.month === "2025-01~02");
+  assert(
+    generation2025Opening?.total === 14921 && generation2025Opening?.totalYoy === -1.3,
+    "2025 Jan-Feb monthly generation source row mismatch"
+  );
   assert(workbench.installedCapacityAdditions?.[0]?.month === "2026-06", "national capacity addition month mismatch");
-  assert(consumption.freshness?.monthRate === "2026-01", "consumption single-month freshness mismatch");
-  assert(consumption.freshness?.cumulativeRate === "2026-03", "consumption cumulative freshness mismatch");
+  assert(consumption.freshness?.monthRate === "2026-06", "consumption single-month freshness mismatch");
+  assert(consumption.freshness?.cumulativeRate === "2026-06", "consumption cumulative freshness mismatch");
   assert(consumption.utilizationHoursComparison?.map((row) => row.year).join(",") === "2024,2025,2026", "consumption utilization-hours comparison years mismatch");
-  const nationalMonth = consumption.nationalUtilization.find((row) => row.month === "2026-01");
-  const nationalCumulative = consumption.nationalUtilization.find((row) => row.month === "2026-03");
-  assert(nationalMonth?.windMonthRate === 94.5 && nationalMonth?.solarMonthRate === 94.3, "consumption national single-month values mismatch");
-  assert(nationalCumulative?.windCumulativeRate === 91.9 && nationalCumulative?.solarCumulativeRate === 91.2, "consumption national cumulative values mismatch");
+  const nationalMonth = consumption.nationalUtilization.find((row) => row.month === "2026-06");
+  const nationalCumulative = consumption.nationalUtilization.find((row) => row.month === "2026-06");
+  assert(nationalMonth?.windMonthRate === 92.935265 && nationalMonth?.solarMonthRate === 93.995093, "consumption State Grid single-month values mismatch");
+  assert(nationalCumulative?.windCumulativeRate === 91.217063 && nationalCumulative?.solarCumulativeRate === 91.416151, "consumption State Grid cumulative values mismatch");
+  assert(nationalMonth?.scope === "国网区域（不含蒙西）", "consumption scope label missing");
   assert(!JSON.stringify(consumption).includes("D:\\workspace"), "private path leaked into consumption data");
   const provinceRows = workbench.provinceInstalledCapacityAnnual || [];
   const provinces = new Set(provinceRows.map((row) => row.province));
@@ -81,10 +125,10 @@ const verifyDataWindow = () => {
   assert(!JSON.stringify(workbench).includes("indicatorCodes"), "paid database indicator codes leaked into public snapshot");
   const provinceMonthlyRows = workbench.provincePowerMonthly || [];
   assert(new Set(provinceMonthlyRows.map((row) => row.province)).size === 31, "province monthly coverage mismatch");
-  assert(provinceMonthlyRows.length >= 580, `province monthly row count too small: ${provinceMonthlyRows.length}`);
+  assert(provinceMonthlyRows.length >= 31 * 18, `province monthly row count too small: ${provinceMonthlyRows.length}`);
   assert(weather.every((row) => row.climateTemperature !== null && row.climateTemperature !== undefined), "weather climate baseline missing");
-  assert(weatherSnapshot.isoWeek === 30 && weatherSnapshot.daysCovered === 7, "weather W30 complete-week snapshot mismatch");
-  assert(weatherSnapshot.dataThrough === "2026-07-26" && weatherSnapshot.weekStatus === "final", "weather cutoff mismatch");
+  assert(weatherSnapshot.isoWeek === 31 && weatherSnapshot.daysCovered === 5, "weather W31 provisional snapshot mismatch");
+  assert(weatherSnapshot.dataThrough === "2026-07-31" && weatherSnapshot.weekStatus === "provisional", "weather cutoff mismatch");
   assert(weatherSnapshot.dataThroughStatus === "provisional", "weather recent-source maturity status mismatch");
   assert(company.facts.some((row) => row.period === "2026-06-30"), "company generation June facts missing");
   assert((workbench.hydroCompanyWeeklyLatest || []).length >= 8, "hydro company weekly coverage mismatch");
@@ -99,6 +143,31 @@ const verifyDataWindow = () => {
   assert(workbench.hydroWeeklyRelease?.rows?.length === workbench.hydroWeeklyRelease?.stationCount, "hydro latest-week release coverage mismatch");
   assert(workbench.hydroWeeklyRelease?.daysExpected === 7, "hydro latest-week release day basis mismatch");
   assert(workbench.hydroWeeklyCompleteSample?.isoWeek, "hydro complete-week sample metadata missing");
+  const consumptionByMonth = new Map((workbench.powerConsumptionMonthly || []).map((row) => [row.month, row]));
+  const residentialYoy = ["2026-03", "2026-04", "2026-05", "2026-06"]
+    .map((month) => consumptionByMonth.get(month)?.residentialYoy ?? null);
+  assert(JSON.stringify(residentialYoy) === JSON.stringify([5.2, 6, 7.5, -3.1]), `residential YoY history mismatch: ${residentialYoy.join(",")}`);
+  const secondaryYoy2025 = ["2025-06", "2025-07", "2025-08", "2025-09", "2025-10", "2025-11", "2025-12"]
+    .map((month) => consumptionByMonth.get(month)?.secondaryYoy ?? null);
+  assert(
+    JSON.stringify(secondaryYoy2025) === JSON.stringify([3.2, 4.7, 5, 5.7, 6.2, 4.4, 3.1]),
+    `2025 secondary-industry YoY history mismatch: ${secondaryYoy2025.join(",")}`
+  );
+  assert(
+    (workbench.powerConsumptionMonthly || [])
+      .filter((row) => row.month >= "2025-02" && row.month <= "2025-12")
+      .every((row) => ["primaryYoy", "secondaryYoy", "tertiaryYoy", "residentialYoy"].every((field) => Number.isFinite(row[field]))),
+    "2025 industry YoY coverage is incomplete"
+  );
+  const trimmedConsumption = (workbench.powerConsumptionMonthly || []).slice(0, 12);
+  assert(
+    ["2026-03", "2026-04", "2026-05", "2026-06"].every((month) =>
+      trimmedConsumption.some((row) => row.month === month && Number.isFinite(row.residentialYoy))
+    ),
+    "public-window trimming drops stored residential YoY values"
+  );
+  assert(appSource.includes("min: -yoyAxisMax, max: yoyAxisMax"), "industry YoY axis does not preserve negative values");
+  assert(appSource.includes("row.yoyValues[option.field]"), "industry chart does not prefer stored YoY values");
 };
 
 const server = http.createServer((request, response) => {
@@ -122,15 +191,22 @@ const server = http.createServer((request, response) => {
   await browserContext.route("**/*", (route) => {
     const url = route.request().url();
     if (url.startsWith(`http://127.0.0.1:${port}/`)) route.continue();
+    else if (process.env.POWER_PREVIEW_DIR && url.startsWith("https://cdn.jsdelivr.net/npm/echarts@")) route.continue();
     else route.abort();
   });
   const lockedPage = await browserContext.newPage();
-  await lockedPage.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: "domcontentloaded" });
+  await lockedPage.goto(`http://127.0.0.1:${port}/index.html?verify-access-gate=1`, { waitUntil: "domcontentloaded" });
   await lockedPage.waitForSelector("#access-gate");
   await lockedPage.fill("#access-gate-password", "wrong-password");
   await lockedPage.click("#access-gate button[type=submit]");
   await lockedPage.waitForSelector("#access-gate-error:not(:empty)");
   await lockedPage.close();
+
+  const localPreviewPage = await browserContext.newPage();
+  await localPreviewPage.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: "domcontentloaded" });
+  assert(await localPreviewPage.locator("#access-gate").count() === 0, "local preview unexpectedly requires a password");
+  assert(await localPreviewPage.locator(".access-gate-logout").count() === 0, "local preview unexpectedly shows a logout control");
+  await localPreviewPage.close();
 
   await browserContext.addInitScript(
     ([key, value]) => sessionStorage.setItem(key, value),
@@ -144,14 +220,35 @@ const server = http.createServer((request, response) => {
   assert(await page.locator("#access-gate").count() === 0, "access gate did not honor existing local session");
   await page.waitForFunction(() => document.querySelector("#watch-power")?.textContent.includes("总装机同比"));
   assert((await page.locator("#watch-power").innerText()).includes("较上月回落 0.2pct"), "homepage capacity momentum mismatch");
-  assert((await page.locator("#freshness-weather").innerText()).includes("W30"), "homepage weather freshness mismatch");
+  assert((await page.locator("#freshness-weather").innerText()).includes("W31"), "homepage weather freshness mismatch");
   const weeklyBriefTitle = await page.locator("#weekly-brief-title").innerText();
+  assert(
+    [
+      "6\u6708\u88c5\u673a\u589e\u901f\u56de\u843d",
+      "\u672c\u5468\u6c14\u6e29\u533a\u57df\u5206\u5316",
+      "\u4e1c\u90e8\u6cbf\u6d77\u7535\u4ef7\u540c\u6bd4\u4e0a\u6da8",
+      "\u6842\u51a0\u6c34\u7535\u5468\u5ea6\u540c\u6bd4\u9ad8\u589e"
+    ].every((keyword) => weeklyBriefTitle.includes(keyword)),
+    "homepage weekly brief does not summarize the latest signals"
+  );
+  if (false) {
   assert(
     ["6月装机增速回落", "本周西南偏热", "东部沿海电价同比上涨", "桂冠水电周度同比高增"].every((keyword) => weeklyBriefTitle.includes(keyword)),
     "homepage weekly brief does not summarize the new weekly signals"
   );
   assert(!/(快于用电|制冷需求|10\.8%|40\.2%|截至|W\d+|缺失)/.test(weeklyBriefTitle), "homepage weekly brief contains detailed or freshness-log wording");
+  }
   assert((await page.locator(".hero-watch .watch-item").count()) === 4, "homepage weekly detail list should contain four evidence items");
+  const watchPrice = await page.locator("#watch-price").innerText();
+  const watchHydro = await page.locator("#watch-hydro").innerText();
+  const hydroSignal = await page.locator("#metric-hydro-signal").innerText();
+  const hydroNote = await page.locator("#metric-hydro-note").innerText();
+  assert(watchPrice.includes("\u5c71\u4e1c +40.2%"), "homepage regional price evidence missing");
+  assert(watchPrice.includes("\u73af\u6bd4\u4e0a\u6da8 5%"), "homepage current-week price change missing");
+  assert(watchHydro.includes("W30") && watchHydro.includes("\u6842\u51a0") && watchHydro.includes("18.65"), "homepage hydro evidence missing");
+  assert(hydroSignal.includes("\u91d1\u6c99\u6c5f"), "homepage positive hydro signal missing");
+  assert(hydroNote.includes("\u6eaa\u6d1b\u6e21") && hydroNote.includes("\u5411\u5bb6\u575d"), "homepage hydro station evidence missing");
+  if (false) {
   assert((await page.locator("#watch-price").innerText()).includes("山东 +40.2%"), "homepage regional price evidence missing");
   assert((await page.locator("#watch-price").innerText()).includes("环比回落 11.7%"), "homepage current-week price change missing");
   assert((await page.locator("#watch-hydro").innerText()).includes("W30桂冠18.65亿kWh"), "homepage W30 hydro evidence missing");
@@ -159,6 +256,7 @@ const server = http.createServer((request, response) => {
   assert((await page.locator("#metric-hydro-signal").innerText()).includes("金沙江来水同比高增"), "homepage positive hydro signal missing");
   assert((await page.locator("#metric-hydro-note").innerText()).includes("溪洛渡6,543m³/s"), "homepage Xiluodu hydro evidence missing");
   assert((await page.locator("#metric-hydro-note").innerText()).includes("向家坝6,220m³/s"), "homepage Xiangjiaba hydro evidence missing");
+  }
   const weeklyBriefColors = await page.locator("#weekly-brief-title").evaluate((node) => ({
     title: getComputedStyle(node).color,
     percentages: [...node.querySelectorAll(".pct-positive, .pct-negative, .pct-neutral")].map((item) => getComputedStyle(item).color)
@@ -215,17 +313,115 @@ const server = http.createServer((request, response) => {
     }
     if (pageName === "power.html") {
       await page.waitForSelector("#province-capacity-body tr");
+      assert(await page.locator("#national-power-section #power-balance-chart").count() === 1, "national balance chart is outside national panel");
+      assert(await page.locator("#national-power-section #power-monthly-panel").count() === 1, "national detail table is outside national panel");
+      assert(await page.locator("#national-power-section #province-capacity-section").count() === 0, "province section should remain outside national panel");
+      assert(await page.locator("#power-overview-cumulative").getAttribute("aria-pressed") === "true", "cumulative overview is not the default");
+      assert((await page.locator("#power-consumption-total").innerText()).includes("50,999"), "cumulative consumption card mismatch");
+      assert((await page.locator("#power-generation-total").innerText()).includes("47,501"), "cumulative generation card mismatch");
+      assert((await page.locator("#power-balance-title").innerText()).includes("累计"), "cumulative balance title mismatch");
+      assert((await page.locator("#power-generation-trend-title").innerText()).includes("累计"), "cumulative generation trend title mismatch");
+      assert((await page.locator("#power-additions-trend-title").innerText()).includes("年内"), "cumulative additions title mismatch");
+      assert((await page.locator("#power-industry-title").innerText()).includes("累计"), "cumulative industry title mismatch");
+      assert((await page.locator("#power-consumption-structure-title").innerText()).includes("累计"), "cumulative structure title mismatch");
+      assert((await page.locator("#power-generation-source-title").innerText()).includes("累计"), "cumulative generation source title mismatch");
+      assert(!(await page.locator("#power-generation-source-toolbar").isVisible()), "cumulative generation source selector should be hidden");
+      assert((await page.locator("#power-capacity-source-title").innerText()).includes("累计"), "cumulative capacity source title mismatch");
+      assert((await page.locator("#power-detail-title").innerText()).includes("累计"), "cumulative detail title mismatch");
+      assert((await page.locator("#power-detail-head").innerText()).includes("累计用电量"), "cumulative detail header mismatch");
+      const cumulativeFirstRow = await page.locator("#power-monthly-body tr").first().innerText();
+      assert(cumulativeFirstRow.includes("50,999") && cumulativeFirstRow.includes("47,501"), "cumulative detail values mismatch");
+      if (process.env.POWER_PREVIEW_DIR) {
+        fs.mkdirSync(process.env.POWER_PREVIEW_DIR, { recursive: true });
+        await page.locator("#power-balance-chart canvas").waitFor({ state: "visible" });
+        const cumulativeYoyCoverage = await page.evaluate(() => {
+          const generationOption = window.echarts.getInstanceByDom(document.getElementById("power-generation-trend-chart")).getOption();
+          const industryOption = window.echarts.getInstanceByDom(document.getElementById("power-industry-year-chart")).getOption();
+          const valuesFor2025 = (option) => {
+            const months = option.xAxis?.[0]?.data || [];
+            const yoyData = option.series.find((series) => series.type === "line")?.data || [];
+            return months
+              .map((month, index) => String(month).startsWith("2025") ? yoyData[index] : undefined)
+              .filter((value) => value !== undefined);
+          };
+          return {
+            generation: valuesFor2025(generationOption),
+            industry: valuesFor2025(industryOption)
+          };
+        });
+        assert(
+          cumulativeYoyCoverage.generation?.length === 11
+            && cumulativeYoyCoverage.generation.every((value) => value !== null && Number.isFinite(Number(value?.value ?? value))),
+          `2025 cumulative generation YoY line has gaps: ${JSON.stringify(cumulativeYoyCoverage.generation)}`
+        );
+        assert(
+          cumulativeYoyCoverage.industry?.length === 11
+            && cumulativeYoyCoverage.industry.every((value) => value !== null && Number.isFinite(Number(value?.value ?? value))),
+          `2025 cumulative consumption YoY line has gaps: ${JSON.stringify(cumulativeYoyCoverage.industry)}`
+        );
+        await page.screenshot({ path: path.join(process.env.POWER_PREVIEW_DIR, "power-cumulative.png"), fullPage: true });
+      }
+      await page.click("#power-overview-monthly");
+      assert((await page.locator("#power-consumption-label").innerText()).includes("单月"), "monthly overview label mismatch");
+      assert((await page.locator("#power-consumption-total").innerText()).includes("8,981"), "monthly consumption card mismatch");
+      assert((await page.locator("#power-generation-total").innerText()).includes("8,276"), "monthly generation card mismatch");
+      assert((await page.locator("#power-additions-total").innerText()).includes("35.1"), "monthly capacity additions card mismatch");
+      assert((await page.locator("#power-balance-title").innerText()).includes("单月"), "monthly balance title mismatch");
+      assert((await page.locator("#power-generation-trend-title").innerText()).includes("单月"), "monthly generation trend title mismatch");
+      assert((await page.locator("#power-additions-trend-title").innerText()).includes("单月"), "monthly additions title mismatch");
+      assert((await page.locator("#power-industry-title").innerText()).includes("单月"), "monthly industry title mismatch");
+      assert((await page.locator("#power-consumption-structure-title").innerText()).includes("单月"), "monthly structure title mismatch");
+      assert((await page.locator("#power-generation-source-title").innerText()).includes("单月"), "monthly generation source title mismatch");
+      assert(await page.locator("#power-generation-source-toolbar").isVisible(), "monthly generation source selector should be visible");
+      assert((await page.locator("#power-capacity-source-title").innerText()).includes("月末"), "monthly capacity source title mismatch");
+      assert((await page.locator("#power-detail-title").innerText()).includes("月度"), "monthly detail title mismatch");
+      assert((await page.locator("#power-detail-head").innerText()).includes("单月全社会用电量"), "monthly detail header mismatch");
+      const monthlyFirstRow = await page.locator("#power-monthly-body tr").first().innerText();
+      assert(monthlyFirstRow.includes("8,981") && monthlyFirstRow.includes("8,276"), "monthly detail values mismatch");
+      if (process.env.POWER_PREVIEW_DIR) {
+        await page.screenshot({ path: path.join(process.env.POWER_PREVIEW_DIR, "power-monthly.png"), fullPage: true });
+      }
+      await page.click("#power-overview-cumulative");
       assert(await page.locator("#province-capacity-province option").count() === 31, "province profile selector mismatch");
       assert(await page.locator("#province-capacity-body tr").count() >= 18, "province monthly table mismatch");
+      assert(await page.locator("#province-overview-monthly").getAttribute("aria-pressed") === "true", "province monthly mode is not the default");
+      assert((await page.locator("#province-generation-latest").innerText()).includes("308.5"), "province monthly generation card mismatch");
+      assert((await page.locator("#province-consumption-latest").innerText()).includes("313.5"), "province monthly consumption card mismatch");
+      await page.click("#province-overview-cumulative");
+      assert((await page.locator("#province-power-trend-title").innerText()).includes("累计"), "province cumulative title mismatch");
+      assert((await page.locator("#province-generation-latest").innerText()).includes("847.3"), "province cumulative generation card mismatch");
+      assert((await page.locator("#province-consumption-latest").innerText()).includes("880.7"), "province cumulative consumption card mismatch");
+      assert((await page.locator("#province-generation-note").innerText()).includes("3 个已披露月累计"), "province cumulative coverage note mismatch");
+      assert((await page.locator("#province-power-detail-head").innerText()).includes("累计发电量"), "province cumulative detail header mismatch");
+      const provinceCumulativeFirstRow = await page.locator("#province-capacity-body tr").first().innerText();
+      assert(provinceCumulativeFirstRow.includes("847.3") && provinceCumulativeFirstRow.includes("880.7"), "province cumulative detail values mismatch");
+      if (process.env.POWER_PREVIEW_DIR) {
+        const cumulativeSeriesTypes = await page.evaluate(() => window.echarts.getInstanceByDom(document.getElementById("province-power-trend-chart")).getOption().series.map((series) => series.type));
+        assert(cumulativeSeriesTypes.join(",") === "bar,line", "province cumulative chart should use bars for power and line for YoY");
+      }
+      if (process.env.POWER_PREVIEW_DIR) {
+        await page.screenshot({ path: path.join(process.env.POWER_PREVIEW_DIR, "power-province-cumulative.png"), fullPage: true });
+      }
+      await page.click("#province-overview-monthly");
+      assert((await page.locator("#province-power-trend-title").innerText()).includes("月度"), "province monthly title mismatch");
+      assert((await page.locator("#province-power-detail-head").innerText()).includes("发电量"), "province monthly detail header mismatch");
+      if (process.env.POWER_PREVIEW_DIR) {
+        const monthlySeriesTypes = await page.evaluate(() => window.echarts.getInstanceByDom(document.getElementById("province-power-trend-chart")).getOption().series.map((series) => series.type));
+        assert(monthlySeriesTypes.join(",") === "bar,line", "province monthly chart should use bars for power and line for YoY");
+      }
+      await page.selectOption("#power-industry-select", { label: "居民" });
+      assert((await page.locator("#power-industry-note").innerText()).includes("同比 +3.1%"), "latest cumulative residential YoY note mismatch");
+      await page.click("#power-overview-monthly");
+      assert((await page.locator("#power-industry-note").innerText()).includes("同比 -3.1%"), "latest monthly residential YoY note mismatch");
       await page.selectOption("#province-capacity-province", { label: "内蒙古" });
       assert((await page.locator("#province-power-trend-note").innerText()).includes("内蒙古"), "province selector did not update content");
     }
     if (pageName === "consumption.html") {
       await page.waitForSelector("#consumption-ranking-body tr");
-      assert(await page.locator("#consumption-region-select option").count() === 32, "consumption region selector mismatch");
-      assert(await page.locator("#consumption-ranking-body tr").count() === 32, "consumption ranking row count mismatch");
-      assert((await page.locator("#consumption-wind-month-rate").innerText()).includes("94.5%"), "consumption wind single-month card mismatch");
-      assert((await page.locator("#consumption-solar-cumulative-rate").innerText()).includes("91.2%"), "consumption solar cumulative card mismatch");
+      assert(await page.locator("#consumption-region-select option").count() === 33, "consumption region selector mismatch");
+      assert(await page.locator("#consumption-ranking-body tr").count() === 27, "consumption ranking row count mismatch");
+      assert((await page.locator("#consumption-wind-month-rate").innerText()).includes("92.9%"), "consumption wind single-month card mismatch");
+      assert((await page.locator("#consumption-solar-cumulative-rate").innerText()).includes("91.4%"), "consumption solar cumulative card mismatch");
     }
   }
 

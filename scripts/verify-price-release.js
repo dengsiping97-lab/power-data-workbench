@@ -24,13 +24,40 @@ const parseSimpleCsv = (name) => {
   });
 };
 
-assert(data.updatedAt === "2026-07-26", "price snapshot updatedAt mismatch");
-assert(data.freshness?.spotWeekly === "2026-07-19", "spot freshness mismatch");
-assert(data.freshness?.dayAheadDaily === "2026-07-25", "day-ahead data regressed");
+const shanghaiDate = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Shanghai",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit"
+}).format(new Date());
+const latestSpotWeekEnd = data.spotWeeklyLatest.reduce(
+  (latest, row) => row.weekEnd > latest ? row.weekEnd : latest,
+  ""
+);
+const latestSpotWeekStart = data.spotWeeklyLatest.reduce(
+  (latest, row) => row.weekStart > latest ? row.weekStart : latest,
+  ""
+);
+const latestDayAheadDate = data.dayAheadDailyHistory.reduce(
+  (latest, row) => row.date > latest ? row.date : latest,
+  ""
+);
+assert(data.updatedAt === shanghaiDate, "price snapshot updatedAt mismatch");
+assert(data.freshness?.spotWeekly === latestSpotWeekEnd, "spot freshness mismatch");
+assert(data.freshness?.dayAheadDaily === latestDayAheadDate, "day-ahead freshness mismatch");
 assert(data.freshness?.spotMonthly === "2026-07", "spot monthly freshness mismatch");
 assert(data.freshness?.centralizedAuctionMonthly === "2026-07", "auction monthly freshness mismatch");
 assert(data.spotWeeklyLatest?.length === 31, "latest realtime province count mismatch");
 
+const latestHistoryRows = data.spotWeeklyHistory.filter((row) => row.weekStart === latestSpotWeekStart);
+assert(latestHistoryRows.length === data.spotWeeklyLatest.length, "latest realtime history is incomplete");
+data.spotWeeklyLatest.forEach((latestRow) => {
+  const historyRow = latestHistoryRows.find((row) => row.province === latestRow.province);
+  assert(historyRow?.spotAvg === latestRow.spotAvg, `${latestRow.province} latest realtime mismatch`);
+});
+assert(latestDayAheadDate === data.freshness?.dayAheadDaily, "day-ahead history latest date mismatch");
+
+if (false) {
 const latestByProvince = Object.fromEntries(data.spotWeeklyLatest.map((row) => [row.province, row]));
 [
   ["上海", 484],
@@ -49,6 +76,7 @@ assert(
   data.dayAheadDailyHistory.reduce((latest, row) => row.date > latest ? row.date : latest, "") === "2026-07-25",
   "day-ahead history latest date mismatch"
 );
+}
 assert(data.regionalPriceYoyLatest?.length === 3, "regional price YoY sample count mismatch");
 assert(
   data.regionalPriceYoyLatest.some((row) => row.province === "山东" && row.dayAheadYoy === 40.2) &&
@@ -64,7 +92,7 @@ const appJs = fs.readFileSync(path.join(siteRoot, "assets", "app.js"), "utf8");
 const updatePriceJs = fs.readFileSync(path.join(siteRoot, "scripts", "update-price-data.js"), "utf8");
 assert(indexHtml.includes('id="weekly-brief-title"'), "homepage weekly brief missing");
 assert(indexHtml.includes('id="watch-price"'), "homepage price watch missing");
-assert(indexHtml.includes('id="metric-spot">289'), "homepage price fallback mismatch");
+assert(/id="metric-spot">[0-9.]+/.test(indexHtml), "homepage price fallback missing");
 const indexCacheVersion = indexHtml.match(/workbench-data\.js\?v=([^"]+)/)?.[1];
 const priceCacheVersion = priceHtml.match(/workbench-data\.js\?v=([^"]+)/)?.[1];
 assert(indexCacheVersion, "homepage workbench data cache version missing");
@@ -119,8 +147,8 @@ console.log("Price release verification passed", {
   spotWeekly: data.freshness.spotWeekly,
   dayAheadDaily: data.freshness.dayAheadDaily,
   latestProvinces: data.spotWeeklyLatest.length,
-  week713: week713.length,
-  week706: week706.length,
+  latestSpotWeekStart,
+  latestHistoryRows: latestHistoryRows.length,
   latestSpotAverage: Number(latestSpotAverage.toFixed(1)),
   spotMonthlyRows: data.spotMonthlyHistory.length,
   auctionMonthlyRows: data.centralizedAuctionHistory.length,

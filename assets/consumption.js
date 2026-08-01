@@ -80,13 +80,13 @@
     const windCum = latestWithValue(data.nationalUtilization, "windCumulativeRate");
     const solarCum = latestWithValue(data.nationalUtilization, "solarCumulativeRate");
     setText("consumption-wind-month-rate", pct(windMonth?.windMonthRate));
-    setText("consumption-wind-month-note", `${windMonth?.month || "—"} 单月值`);
+    setText("consumption-wind-month-note", `${windMonth?.month || "—"} 单月值｜${windMonth?.scope || "原来源口径"}`);
     setText("consumption-solar-month-rate", pct(solarMonth?.solarMonthRate));
-    setText("consumption-solar-month-note", `${solarMonth?.month || "—"} 单月值`);
+    setText("consumption-solar-month-note", `${solarMonth?.month || "—"} 单月值｜${solarMonth?.scope || "原来源口径"}`);
     setText("consumption-wind-cumulative-rate", pct(windCum?.windCumulativeRate));
-    setText("consumption-wind-cumulative-note", `${windCum?.month || "—"} 年内累计`);
+    setText("consumption-wind-cumulative-note", `${windCum?.month || "—"} 年内累计｜${windCum?.scope || "原来源口径"}`);
     setText("consumption-solar-cumulative-rate", pct(solarCum?.solarCumulativeRate));
-    setText("consumption-solar-cumulative-note", `${solarCum?.month || "—"} 年内累计`);
+    setText("consumption-solar-cumulative-note", `${solarCum?.month || "—"} 年内累计｜${solarCum?.scope || "原来源口径"}`);
     setText("consumption-freshness-month", `截至 ${data.freshness.monthRate}`);
     setText("consumption-freshness-cumulative", `截至 ${data.freshness.cumulativeRate}`);
     setText("consumption-freshness-generation", `截至 ${data.freshness.generation}`);
@@ -140,7 +140,7 @@
       .map((row) => ({ region: row.region, value: row[field] }))
       .sort((a, b) => b.value - a.value);
     setText("consumption-ranking-coverage", `${rows.length} 个区域`);
-    setText("consumption-ranking-note", `${month} ${label}利用率，数值越低消纳压力越值得跟踪`);
+    setText("consumption-ranking-note", `${month} ${label}利用率，数值越低消纳压力越值得跟踪${month === data.freshness.monthRate ? "；最新期为国网区域，不含蒙西及南网省区" : ""}`);
     renderChart("consumption-ranking-chart", {
       color: [energy === "wind" ? colors.wind : colors.solar],
       tooltip: { trigger: "item", formatter: (item) => `${item.name}<br>${label}利用率：${pct(item.value)}` },

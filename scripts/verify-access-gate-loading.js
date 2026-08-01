@@ -38,6 +38,9 @@ const companyGeneration = fs.readFileSync(path.join(root, "company-generation.ht
 
 assert(!gateSource.includes('addEventListener("DOMContentLoaded"'), "access gate still waits for DOMContentLoaded");
 assert(gateSource.includes("new MutationObserver"), "access gate does not mount independently when body becomes available");
+assert(gateSource.includes('location.protocol === "file:"'), "local file preview bypass is missing");
+assert(gateSource.includes('"localhost", "127.0.0.1", "::1", "[::1]"'), "local host preview bypass is incomplete");
+assert(gateSource.includes('has("verify-access-gate")'), "forced access-gate verification switch is missing");
 assert(loaderSource.includes("script.async = true"), "ECharts loader is not asynchronous");
 assert(loaderSource.includes('notify("echarts-ready")') || loaderSource.includes("notify(READY_EVENT)"), "ECharts ready event missing");
 assert(appSource.includes('addEventListener("echarts-ready"'), "main charts do not resume after async ECharts load");

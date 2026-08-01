@@ -1,7 +1,7 @@
 window.COMPANY_GENERATION_DATA = {
     "updatedAt": "2026-07-26",
     "unit": "亿千瓦时",
-    "factCount": 605,
+    "factCount": 597,
     "companyCount": 8,
     "companies": [
         {
@@ -8411,123 +8411,11 @@ window.COMPANY_GENERATION_DATA = {
             "ytdYoyPct": 92.67,
             "sourceDate": "2024-09-25",
             "sourceUrl": "https://www1.hkexnews.hk/listedco/listconews/sehk/2024/0925/2024092501008_c.pdf"
-        },
-        {
-            "period": "2024-07-31",
-            "companyId": "HBNY_000883",
-            "companyName": "湖北能源",
-            "region": "湖北",
-            "powerType": "hydro",
-            "scope": "consolidated",
-            "valueBkwh": 20.56,
-            "yoyPct": null,
-            "ytdBkwh": 89.86,
-            "ytdYoyPct": null,
-            "sourceDate": "2025-10-12",
-            "sourceUrl": ""
-        },
-        {
-            "period": "2024-07-31",
-            "companyId": "CP_2380",
-            "companyName": "中国电力",
-            "region": "中国",
-            "powerType": "wind",
-            "scope": "controlled",
-            "valueBkwh": 22.21998,
-            "yoyPct": 51.35,
-            "ytdBkwh": 153.69944,
-            "ytdYoyPct": 56.61,
-            "sourceDate": "2024-08-16",
-            "sourceUrl": "https://www1.hkexnews.hk/listedco/listconews/sehk/2024/0816/2024081601183_c.pdf"
-        },
-        {
-            "period": "2024-07-31",
-            "companyId": "CP_2380",
-            "companyName": "中国电力",
-            "region": "中国",
-            "powerType": "other",
-            "scope": "controlled",
-            "valueBkwh": 1.32741,
-            "yoyPct": 13.63,
-            "ytdBkwh": 10.40589,
-            "ytdYoyPct": 40.99,
-            "sourceDate": "2024-08-16",
-            "sourceUrl": "https://www1.hkexnews.hk/listedco/listconews/sehk/2024/0816/2024081601183_c.pdf"
-        },
-        {
-            "period": "2024-07-31",
-            "companyId": "CP_2380",
-            "companyName": "中国电力",
-            "region": "中国",
-            "powerType": "gas",
-            "scope": "controlled",
-            "valueBkwh": 2.30047,
-            "yoyPct": 33.46,
-            "ytdBkwh": 12.07085,
-            "ytdYoyPct": 7.4,
-            "sourceDate": "2024-08-16",
-            "sourceUrl": "https://www1.hkexnews.hk/listedco/listconews/sehk/2024/0816/2024081601183_c.pdf"
-        },
-        {
-            "period": "2024-07-31",
-            "companyId": "CP_2380",
-            "companyName": "中国电力",
-            "region": "中国",
-            "powerType": "coal",
-            "scope": "controlled",
-            "valueBkwh": 46.8771,
-            "yoyPct": -16.31,
-            "ytdBkwh": 314.93434,
-            "ytdYoyPct": -2.51,
-            "sourceDate": "2024-08-16",
-            "sourceUrl": "https://www1.hkexnews.hk/listedco/listconews/sehk/2024/0816/2024081601183_c.pdf"
-        },
-        {
-            "period": "2024-07-31",
-            "companyId": "CP_2380",
-            "companyName": "中国电力",
-            "region": "中国",
-            "powerType": "hydro",
-            "scope": "controlled",
-            "valueBkwh": 26.93092,
-            "yoyPct": 197.44,
-            "ytdBkwh": 133.68113,
-            "ytdYoyPct": 104.77,
-            "sourceDate": "2024-08-16",
-            "sourceUrl": "https://www1.hkexnews.hk/listedco/listconews/sehk/2024/0816/2024081601183_c.pdf"
-        },
-        {
-            "period": "2024-07-31",
-            "companyId": "CP_2380",
-            "companyName": "中国电力",
-            "region": "中国",
-            "powerType": "total",
-            "scope": "controlled",
-            "valueBkwh": 122.43061,
-            "yoyPct": 29.22,
-            "ytdBkwh": 765.87215,
-            "ytdYoyPct": 32.65,
-            "sourceDate": "2024-08-16",
-            "sourceUrl": "https://www1.hkexnews.hk/listedco/listconews/sehk/2024/0816/2024081601183_c.pdf"
-        },
-        {
-            "period": "2024-07-31",
-            "companyId": "CP_2380",
-            "companyName": "中国电力",
-            "region": "中国",
-            "powerType": "solar",
-            "scope": "controlled",
-            "valueBkwh": 22.77473,
-            "yoyPct": 88.05,
-            "ytdBkwh": 141.0805,
-            "ytdYoyPct": 95.23,
-            "sourceDate": "2024-08-16",
-            "sourceUrl": "https://www1.hkexnews.hk/listedco/listconews/sehk/2024/0816/2024081601183_c.pdf"
         }
     ],
     "publicWindow": {
         "label": "滚动近两年",
-        "cutoff": "2024-07-26",
-        "asOf": "2026-07-26"
+        "cutoff": "2024-08-01",
+        "asOf": "2026-08-01"
     }
 };

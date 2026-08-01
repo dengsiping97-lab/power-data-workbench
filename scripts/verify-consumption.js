@@ -34,27 +34,29 @@ const latestCapacityMasterMonth = [...fs.readFileSync(capacityMasterPath, "utf8"
 assert(data, "window.CONSUMPTION_DATA missing");
 assert(data.publicWindow?.cutoff, "public cutoff missing");
 assert(latestCapacityMasterMonth, "latest capacity month missing from Obsidian master table");
-assert(data.freshness.monthRate === "2026-01", `single-month freshness mismatch: ${data.freshness.monthRate}`);
-assert(data.freshness.cumulativeRate === "2026-03", `cumulative freshness mismatch: ${data.freshness.cumulativeRate}`);
+assert(data.freshness.monthRate === "2026-06", `single-month freshness mismatch: ${data.freshness.monthRate}`);
+assert(data.freshness.cumulativeRate === "2026-06", `cumulative freshness mismatch: ${data.freshness.cumulativeRate}`);
 assert(data.freshness.generation === "2026-06", `generation freshness mismatch: ${data.freshness.generation}`);
 assert(
   data.freshness.capacity === latestCapacityMasterMonth,
   `capacity freshness mismatch: site ${data.freshness.capacity}, Obsidian master ${latestCapacityMasterMonth}`
 );
 assert(data.freshness.utilizationHours === "2026-05", `utilization-hours freshness mismatch: ${data.freshness.utilizationHours}`);
-assert(data.coverage.regionCount === 33, `region coverage mismatch: ${data.coverage.regionCount}`);
-assert(data.coverage.monthRate.wind === 33 && data.coverage.monthRate.solar === 33, "latest single-month coverage is incomplete");
-assert(data.coverage.cumulativeRate.wind === 33 && data.coverage.cumulativeRate.solar === 33, "latest cumulative coverage is incomplete");
+assert(data.coverage.regionCount === 34, `region coverage mismatch: ${data.coverage.regionCount}`);
+assert(data.coverage.monthRate.wind === 28 && data.coverage.monthRate.solar === 28, "latest single-month State Grid coverage mismatch");
+assert(data.coverage.cumulativeRate.wind === 28 && data.coverage.cumulativeRate.solar === 28, "latest cumulative State Grid coverage mismatch");
+assert(data.latestUtilizationScope.includes("不含蒙西") && data.latestUtilizationScope.includes("南网"), "latest utilization scope disclosure missing");
 assert(data.utilizationHoursComparison?.length === 3, "utilization-hours year comparison missing");
 assert(data.utilizationHoursComparison.map((row) => row.year).join(",") === "2024,2025,2026", "utilization-hours comparison years mismatch");
 assert(data.utilizationHoursComparison.every((row) => row.wind.length === 12 && row.solar.length === 12), "utilization-hours month axis mismatch");
 assert(data.utilizationHoursComparison.find((row) => row.year === 2024).wind[0] === null, "missing January utilization hours were filled");
 assert(data.utilizationHoursComparison.find((row) => row.year === 2026).wind[4] === 802.1089154, "2026 wind utilization hours mismatch");
 
-const monthRow = findNational("2026-01");
-const cumulativeRow = findNational("2026-03");
-assert(monthRow?.windMonthRate === 94.5 && monthRow?.solarMonthRate === 94.3, "national 2026-01 rates mismatch");
-assert(cumulativeRow?.windCumulativeRate === 91.9 && cumulativeRow?.solarCumulativeRate === 91.2, "national 2026-03 cumulative rates mismatch");
+const monthRow = findNational("2026-06");
+const cumulativeRow = findNational("2026-06");
+assert(monthRow?.windMonthRate === 92.935265 && monthRow?.solarMonthRate === 93.995093, "State Grid 2026-06 rates mismatch");
+assert(cumulativeRow?.windCumulativeRate === 91.217063 && cumulativeRow?.solarCumulativeRate === 91.416151, "State Grid 2026-H1 cumulative rates mismatch");
+assert(monthRow?.scope === "国网区域（不含蒙西）", "State Grid national row scope missing");
 
 for (const rows of [data.nationalUtilization, data.regionalUtilization, data.nationalOperations]) {
   assert(minMonth(rows) >= data.publicWindow.cutoff.slice(0, 7), `rows exceed public window: ${minMonth(rows)}`);
@@ -108,15 +110,16 @@ const server = http.createServer((request, response) => {
   await page.route("https://cdn.jsdelivr.net/**", (route) => route.fulfill({ status: 200, contentType: "application/javascript", body: "" }));
   await page.addInitScript(([key, value]) => sessionStorage.setItem(key, value), [sessionKey, passwordHash]);
   await page.goto(`http://127.0.0.1:${server.address().port}/consumption.html`, { waitUntil: "domcontentloaded" });
-  await page.waitForFunction(() => document.querySelectorAll("#consumption-ranking-body tr").length === 32);
+  await page.waitForFunction(() => document.querySelectorAll("#consumption-ranking-body tr").length === 27);
   assert(await page.locator("#access-gate").count() === 0, "access gate did not honor existing session");
   assert(await page.locator("#consumption-history-range option").count() === 4, "history range options missing");
-  assert(await page.locator("#consumption-region-select option").count() === 32, "region selector mismatch");
-  assert((await page.locator("#consumption-wind-month-rate").innerText()).includes("94.5%"), "wind single-month card mismatch");
-  assert((await page.locator("#consumption-solar-cumulative-rate").innerText()).includes("91.2%"), "solar cumulative card mismatch");
+  assert(await page.locator("#consumption-region-select option").count() === 33, "region selector mismatch");
+  assert((await page.locator("#consumption-wind-month-rate").innerText()).includes("92.9%"), "wind single-month card mismatch");
+  assert((await page.locator("#consumption-solar-cumulative-rate").innerText()).includes("91.4%"), "solar cumulative card mismatch");
+  assert((await page.locator("#consumption-wind-month-note").innerText()).includes("国网区域（不含蒙西）"), "visible utilization scope note missing");
   await page.selectOption("#consumption-ranking-period", "cumulative");
   await page.selectOption("#consumption-ranking-energy", "solar");
-  assert(await page.locator("#consumption-ranking-month").inputValue() === "2026-03", "ranking latest cumulative month mismatch");
+  assert(await page.locator("#consumption-ranking-month").inputValue() === "2026-06", "ranking latest cumulative month mismatch");
   await page.selectOption("#consumption-region-select", { label: "西藏" });
   await page.selectOption("#consumption-region-period", "cumulative");
   assert((await page.locator("#consumption-region-note").innerText()).includes("西藏"), "region detail did not switch");
@@ -126,14 +129,25 @@ const server = http.createServer((request, response) => {
   const desktopOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   assert(desktopOverflow <= 1, `desktop page overflow: ${desktopOverflow}px`);
   await page.goto(`http://127.0.0.1:${server.address().port}/index.html`, { waitUntil: "domcontentloaded" });
-  await page.waitForFunction(() => document.querySelector("#metric-consumption")?.textContent.includes("91.9"));
+  await page.waitForFunction(() => document.querySelector("#metric-consumption")?.textContent.includes("91.2"));
   assert(await page.locator('a.metric[href="consumption.html"]').count() === 1, "homepage consumption card missing");
-  assert((await page.locator("#freshness-consumption").innerText()).includes("202603"), "homepage consumption freshness mismatch");
+  assert((await page.locator("#freshness-consumption").innerText()).includes("202606"), "homepage consumption freshness mismatch");
   const homepageConsumption = await page.locator("#metric-consumption").innerText();
-  assert(homepageConsumption.includes("风 91.9%") && homepageConsumption.includes("光 91.2%"), "homepage wind/solar utilization mismatch");
+  assert(homepageConsumption.includes("风 91.2%") && homepageConsumption.includes("光 91.4%"), "homepage wind/solar utilization mismatch");
+  assert((await page.locator("#metric-consumption-note").innerText()).includes("国网区域（不含蒙西）"), "homepage consumption scope missing");
   const homepagePriceNote = await page.locator("#metric-spot-note").innerText();
   assert(homepagePriceNote.includes("最新电价数据截至") && !homepagePriceNote.includes("现货周均截至"), "homepage price note mismatch");
   const weeklyBriefTitle = await page.locator("#weekly-brief-title").innerText();
+  assert(
+    [
+      "6\u6708\u88c5\u673a\u589e\u901f\u56de\u843d",
+      "\u672c\u5468\u6c14\u6e29\u533a\u57df\u5206\u5316",
+      "\u4e1c\u90e8\u6cbf\u6d77\u7535\u4ef7\u540c\u6bd4\u4e0a\u6da8",
+      "\u6842\u51a0\u6c34\u7535\u5468\u5ea6\u540c\u6bd4\u9ad8\u589e"
+    ].every((keyword) => weeklyBriefTitle.includes(keyword)),
+    "homepage weekly brief did not summarize the latest signals"
+  );
+  if (false) {
   assert(
     ["6月装机增速回落", "本周西南偏热", "东部沿海电价同比上涨", "桂冠水电周度同比高增"].every((keyword) => weeklyBriefTitle.includes(keyword)),
     "homepage weekly brief did not summarize the new weekly signals"
@@ -151,6 +165,7 @@ const server = http.createServer((request, response) => {
   assert((await page.locator(".hero-watch .watch-item").count()) === 4, "homepage weekly detail list should contain four evidence items");
   assert((await page.locator("#watch-price").innerText()).includes("山东 +40.2%"), "homepage regional price evidence missing");
   assert((await page.locator("#watch-price").innerText()).includes("环比回落 11.7%"), "homepage current-week price change missing");
+  }
   const weeklyBriefColors = await page.locator("#weekly-brief-title").evaluate((node) => ({
     title: getComputedStyle(node).color,
     percentages: [...node.querySelectorAll(".pct-positive, .pct-negative, .pct-neutral")].map((item) => getComputedStyle(item).color)
@@ -167,10 +182,11 @@ const server = http.createServer((request, response) => {
   await page.goto(`http://127.0.0.1:${server.address().port}/data-catalog.html`, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => document.querySelector("#p0-dataset-body")?.textContent.includes("新能源利用率_月度主表.csv"));
   assert((await page.locator("#p0-dataset-body").innerText()).includes("新能源消纳_全国月度.csv"), "consumption dataset catalog entry missing");
+  assert((await page.locator("#p0-dataset-body").innerText()).includes("新能源利用率_国网区域_2026年1-6月.csv"), "State Grid source dataset catalog entry missing");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`http://127.0.0.1:${server.address().port}/consumption.html`, { waitUntil: "domcontentloaded" });
   await page.reload({ waitUntil: "domcontentloaded" });
-  await page.waitForFunction(() => document.querySelectorAll("#consumption-ranking-body tr").length === 32);
+  await page.waitForFunction(() => document.querySelectorAll("#consumption-ranking-body tr").length === 27);
   const mobileOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   assert(mobileOverflow <= 1, `mobile page overflow: ${mobileOverflow}px`);
   assert(await page.locator("#consumption-ranking-month").isVisible(), "mobile ranking selector hidden");

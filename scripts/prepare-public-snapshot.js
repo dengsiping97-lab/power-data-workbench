@@ -74,6 +74,31 @@ const addMonthlyYoy = (key, valueField, outputField) => {
 addMonthlyYoy("proxyPurchaseHistory", "proxyPrice", "proxyYoy");
 addMonthlyYoy("systemFeeHistory", "total", "totalYoy");
 
+const addPowerConsumptionIndustryYoy = () => {
+  const fields = ["primary", "secondary", "tertiary", "residential"];
+  const lookup = new Map((workbench.powerConsumptionMonthly || []).map((row) => [monthKey(row.month), row]));
+  workbench.powerConsumptionMonthly = (workbench.powerConsumptionMonthly || []).map((row) => {
+    const month = monthKey(row.month);
+    const priorMonth = `${Number(month.slice(0, 4)) - 1}${month.slice(4)}`;
+    const prior = lookup.get(priorMonth);
+    const enriched = { ...row };
+    for (const field of fields) {
+      const outputField = `${field}Yoy`;
+      if (Number.isFinite(Number(row[outputField]))) {
+        enriched[outputField] = Number(row[outputField]);
+        continue;
+      }
+      const currentValue = Number(row[field]);
+      const priorValue = Number(prior?.[field]);
+      enriched[outputField] = Number.isFinite(currentValue) && Number.isFinite(priorValue) && priorValue !== 0
+        ? Number(((currentValue / priorValue - 1) * 100).toFixed(1))
+        : null;
+    }
+    return enriched;
+  });
+};
+addPowerConsumptionIndustryYoy();
+
 recordFilter("hydroWeeklyHistory", "weekStart");
 recordFilter("spotWeeklyHistory", "weekStart");
 recordFilter("spotMonthlyHistory", "month", true);

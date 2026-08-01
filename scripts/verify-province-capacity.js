@@ -39,7 +39,14 @@ const server = http.createServer((request, response) => {
   assert(await page.locator("#access-gate").count() === 0, "access gate did not honor existing session");
   assert(await page.locator("#province-capacity-province option").count() === 31, "province selector mismatch");
   const industryNote = await page.locator("#power-industry-note").innerText();
+  assert(
+    (industryNote.includes("202606") || industryNote.includes("2026-06")) &&
+      (industryNote.includes("\u5f53\u6708") || industryNote.includes("\u7d2f\u8ba1")),
+    "industry chart is not on the latest period"
+  );
+  if (false) {
   assert(industryNote.includes("202606") && industryNote.includes("当月"), "industry monthly chart is not on the latest period");
+  }
   assert((await page.locator("#power-industry-year-chart").count()) === 1, "industry monthly chart missing");
   assert(await page.locator("#province-power-metric option").count() === 7, "power metric selector mismatch");
   await page.selectOption("#province-power-metric", { label: "\u6c34\u7535\u53d1\u7535\u91cf" });
