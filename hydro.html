@@ -403,11 +403,11 @@
         <div class="hydro-hero-copy">
           <div class="eyebrow">HYDRO MONITOR</div>
           <h1>水电跟踪</h1>
-          <p class="subtitle">跟踪重点流域来水、核心电站周度入库与出库、小时水情和 QTD 边际变化，进一步连接水电出力弹性与上市公司受益方向。</p>
+          <p class="subtitle">跟踪重点流域来水、核心电站同周同比、小时水情和上市公司水电出力，水情强弱判断以同比为主。</p>
           <div class="hydro-focus-list" aria-label="水电跟踪重点">
             <span>流域来水</span>
             <span>电站水情</span>
-            <span>QTD 边际</span>
+            <span>同周同比</span>
             <span>公司电量</span>
           </div>
         </div>
@@ -447,9 +447,9 @@
           <div class="note">第一版优先看长电、国投、川投、国电电力。</div>
         </div>
         <div class="summary">
-          <div class="label">QTD 水情</div>
+          <div class="label">同比水情</div>
           <div class="value" id="hydro-page-qtd">加载中</div>
-          <div class="note" id="hydro-page-qtd-note">近 7 日、近 14 日、季度至今</div>
+          <div class="note" id="hydro-page-qtd-note">本周与去年同周比较，披露两期有效天数</div>
         </div>
       </div>
 
@@ -470,18 +470,18 @@
 
         <section class="chart-card">
           <div class="chart-head">
-            <div><h2>流域边际强弱</h2><p>近 7 日、近 14 日与 QTD 对比</p></div>
+            <div><h2>流域季内运行观察（辅助）</h2><p>近 7 日、近 14 日与 QTD 仅作运行观察，不用于水情强弱判断</p></div>
           </div>
           <div id="hydro-river-chart" class="echart compact" role="img" aria-label="流域边际强弱图"></div>
-          <p class="qtd-note"><strong>QTD</strong> = Quarter-to-Date，即“本季以来”，这里指从本季度开始到最新数据日的平均入库口径。</p>
+          <p class="qtd-note"><strong>判断口径</strong>：水情强弱使用同周同比；QTD 受季度内季节变化影响，仅保留为运行辅助。</p>
         </section>
 
         <section class="chart-card">
           <div class="chart-head">
-            <div><h2>重点电站来水结构</h2><p>近 7 日、近 14 日与 QTD 均值对比</p></div>
+            <div><h2>重点电站季内结构（辅助）</h2><p>近 7 日、近 14 日与 QTD 均值仅作运行观察</p></div>
           </div>
           <div id="hydro-station-chart" class="echart compact" role="img" aria-label="重点电站来水结构图"></div>
-          <p class="qtd-note"><strong>QTD</strong> = Quarter-to-Date，即“本季以来”，用于和近 7 日、近 14 日比较边际变化。</p>
+          <p class="qtd-note"><strong>判断口径</strong>：主结论只采用同周同比；季内均值不作为强弱结论。</p>
         </section>
       </div>
 
@@ -543,7 +543,7 @@
 
       <section>
         <div class="section-head">
-          <h2>流域 QTD 摘要</h2>
+          <h2>流域季内均值（辅助）</h2>
           <span class="pill">按当前小时水情样本聚合</span>
         </div>
         <div class="section-body">
@@ -565,7 +565,7 @@
             </tbody>
           </table>
           </div>
-          <p class="qtd-note"><strong>QTD</strong> = Quarter-to-Date，即“本季以来”；本表按当前小时水情样本聚合到流域层面。</p>
+          <p class="qtd-note">本表按小时样本聚合，仅作运行辅助；水情强弱以同周同比为准。</p>
         </div>
       </section>
 
@@ -604,7 +604,7 @@
       <div class="grid">
         <section>
           <div class="section-head">
-            <h2>QTD 监控</h2>
+            <h2>季内均值监控（辅助）</h2>
             <span class="pill">近 7 日 / 近 14 日 / 季度至今</span>
           </div>
           <div class="section-body">
@@ -631,7 +631,7 @@
               </tbody>
             </table>
             </div>
-            <p class="qtd-note"><strong>QTD</strong> = Quarter-to-Date，即“本季以来”；用于观察当前来水相对本季度平均水平是否改善。</p>
+            <p class="qtd-note">季内均值受季节变化影响，不用于判断来水改善或转弱；主判断请看同周同比。</p>
           </div>
         </section>
 
@@ -669,7 +669,7 @@
       </div>
     </main>
   </div>
-  <script data-access-src="assets/workbench-data.js?v=20260801-stability-1"></script>
+  <script data-access-src="assets/workbench-data.js?v=20260803-system-fee-components-3"></script>
   <script data-access-src="assets/echarts-loader.js?v=20260801-stability-1"></script>
   <script data-access-src="assets/app.js?v=20260801-stability-1"></script>
 </body>

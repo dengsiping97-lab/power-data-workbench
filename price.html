@@ -157,6 +157,34 @@
       </section>
       <section>
         <div class="section-head">
+          <div>
+            <h2>代理购电价月度省份排名</h2>
+            <p class="section-subtitle">同月按代理购电价从高到低排序，暂无本月价格的省份保留在表尾</p>
+          </div>
+          <span class="pill" id="proxy-ranking-coverage">加载中</span>
+        </div>
+        <div class="section-body">
+          <div class="toolbar proxy-ranking-toolbar">
+            <label for="proxy-ranking-month">月份</label>
+            <select id="proxy-ranking-month"></select>
+            <span class="history-note" id="proxy-ranking-note">读取月度省份排名...</span>
+          </div>
+          <div class="province-ranking-summary" aria-label="代理购电价月度排名摘要">
+            <div class="province-rank-stat is-high"><span>最高</span><strong id="proxy-ranking-high">-</strong><small id="proxy-ranking-high-province">-</small></div>
+            <div class="province-rank-stat is-median"><span>中位数</span><strong id="proxy-ranking-median">-</strong><small>有价格省份</small></div>
+            <div class="province-rank-stat is-low"><span>最低</span><strong id="proxy-ranking-low">-</strong><small id="proxy-ranking-low-province">-</small></div>
+          </div>
+          <div class="table-scroll province-ranking-table proxy-ranking-table">
+            <table>
+              <thead><tr><th>排名</th><th>省份</th><th class="proxy-ranking-value-head">代理购电价（元/MWh）</th><th>环比</th></tr></thead>
+              <tbody id="proxy-ranking-body"><tr><td colspan="4">加载代理购电价省份排名...</td></tr></tbody>
+            </table>
+          </div>
+          <p class="subtitle" style="margin-top:12px">注：暂无本月价格的省份不参与排名，不沿用上月数值。单位统一为元/MWh。</p>
+        </div>
+      </section>
+      <section>
+        <div class="section-head">
           <h2>系统运行费用（折价口径）</h2>
           <span class="pill">相对基准偏离额，可正可负</span>
         </div>
@@ -170,16 +198,66 @@
           <p class="chart-context-note">总值及可得分项使用左轴，总值同比使用右侧百分比轴</p>
           <div id="system-fee-history-chart" class="echart" role="img" aria-label="系统运行费折价走势与同比图"></div>
           <table>
-            <thead><tr><th>省份</th><th>月份</th><th>总值</th><th>环比</th><th>煤电容量</th><th>辅助服务</th><th>抽蓄容量</th></tr></thead>
-            <tbody id="system-fee-history-body"><tr><td colspan="7">加载系统运行费折价...</td></tr></tbody>
+            <thead><tr><th>省份</th><th>月份</th><th>总值</th><th>环比</th><th>煤电容量</th><th>辅助服务</th><th>抽蓄容量</th><th>新能源机制电价</th></tr></thead>
+            <tbody id="system-fee-history-body"><tr><td colspan="8">加载系统运行费折价...</td></tr></tbody>
           </table>
           <p class="subtitle" style="margin-top:12px">注：分项之和不等于总值；缺失表示该省未单列相应项目。单位统一为元/MWh。</p>
         </div>
       </section>
+      <section>
+        <div class="section-head">
+          <div>
+            <h2>系统运行费用月度省份排名</h2>
+            <p class="section-subtitle">同月按折价总值从高到低排序，暂无总值的省份保留在表尾</p>
+          </div>
+          <span class="pill" id="system-fee-ranking-coverage">加载中</span>
+        </div>
+        <div class="section-body">
+          <div class="toolbar system-fee-ranking-toolbar">
+            <label for="system-fee-ranking-month">月份</label>
+            <select id="system-fee-ranking-month"></select>
+            <span class="history-note" id="system-fee-ranking-note">读取月度省份排名...</span>
+          </div>
+          <div class="province-ranking-summary" aria-label="系统运行费月度排名摘要">
+            <div class="province-rank-stat is-high"><span>最高</span><strong id="system-fee-ranking-high">-</strong><small id="system-fee-ranking-high-province">-</small></div>
+            <div class="province-rank-stat is-median"><span>中位数</span><strong id="system-fee-ranking-median">-</strong><small>有总值省份</small></div>
+            <div class="province-rank-stat is-low"><span>最低</span><strong id="system-fee-ranking-low">-</strong><small id="system-fee-ranking-low-province">-</small></div>
+          </div>
+          <div class="table-scroll province-ranking-table system-fee-ranking-table">
+            <table>
+              <thead><tr><th>排名</th><th>省份</th><th class="system-fee-total-head">总值（元/MWh）</th><th>环比</th><th>煤电容量</th><th>辅助服务</th><th>抽蓄容量</th><th>新能源机制电价</th><th>完整分项</th></tr></thead>
+              <tbody id="system-fee-ranking-body"><tr><td colspan="9">加载系统运行费省份排名...</td></tr></tbody>
+            </table>
+          </div>
+          <p class="subtitle" style="margin-top:12px">注：总值缺失的省份不参与排名；辅助服务、抽蓄容量及新能源机制电价按所选月份的电网企业原表图片补充；点击“查看”可展开该省完整分项。单位统一为元/MWh。</p>
+        </div>
+      </section>
+      <section class="system-fee-component-panel" id="system-fee-component-section">
+        <div class="system-fee-component-head">
+          <div>
+            <h3 id="system-fee-component-title">系统运行费完整分项</h3>
+            <p>按电网口径保留河北南网/冀北、蒙东/蒙西、广东/深圳；二级子项缩进展示且不重复加总。</p>
+          </div>
+          <span class="pill" id="system-fee-component-status">加载中</span>
+        </div>
+        <div class="toolbar">
+          <label for="system-fee-component-month">月份</label>
+          <select id="system-fee-component-month"></select>
+          <label for="system-fee-component-scope">电网区域</label>
+          <select id="system-fee-component-scope"></select>
+          <span class="history-note" id="system-fee-component-note">选择区域查看原表分项</span>
+        </div>
+        <div class="table-scroll system-fee-component-table">
+          <table>
+            <thead><tr><th>层级</th><th>科目</th><th>分档/归属</th><th>折合度电水平（元/MWh）</th></tr></thead>
+            <tbody id="system-fee-component-body"><tr><td colspan="4">加载系统运行费完整分项...</td></tr></tbody>
+          </table>
+        </div>
+      </section>
     </main>
   </div>
-  <script data-access-src="assets/workbench-data.js?v=20260801-stability-1"></script>
+  <script data-access-src="assets/workbench-data.js?v=20260803-system-fee-components-4"></script>
   <script data-access-src="assets/echarts-loader.js?v=20260801-stability-1"></script>
-  <script data-access-src="assets/app.js?v=20260801-stability-1"></script>
+  <script data-access-src="assets/app.js?v=20260803-system-fee-components-5"></script>
 </body>
 </html>

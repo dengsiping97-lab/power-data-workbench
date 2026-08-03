@@ -16,6 +16,54 @@ const workbench = readGlobal("workbench-data.js", "WORKBENCH_DATA");
 const consumption = readGlobal("consumption-data.js", "CONSUMPTION_DATA");
 const weather = readGlobal("weather-data.js", "WEATHER_DATA");
 
+const parseCsv = (file) => {
+  const lines = fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "").trim().split(/\r?\n/);
+  const headers = lines.shift().split(",");
+  return lines.map((line) => Object.fromEntries(line.split(",").map((value, index) => [headers[index], value])));
+};
+
+const buildHydroInflowYoyHighlight = () => {
+  const weeklyFile = path.resolve(root, "..", "..", "wiki", "行业", "公用事业", "数据库", "水电数据", "data", "来水_周度.csv");
+  if (!fs.existsSync(weeklyFile)) return null;
+  const rows = parseCsv(weeklyFile);
+  const latest = rows.reduce((best, row) => {
+    const key = Number(row.iso_year) * 100 + Number(row.iso_week);
+    return key > best.key ? { key, isoYear: Number(row.iso_year), isoWeek: Number(row.iso_week) } : best;
+  }, { key: 0, isoYear: null, isoWeek: null });
+  const priorByStation = new Map(
+    rows
+      .filter((row) => Number(row.iso_year) === latest.isoYear - 1 && Number(row.iso_week) === latest.isoWeek)
+      .map((row) => [row.station, row])
+  );
+  const candidates = rows
+    .filter((row) => Number(row.iso_year) === latest.isoYear && Number(row.iso_week) === latest.isoWeek)
+    .map((row) => {
+      const prior = priorByStation.get(row.station);
+      const currentInflow = Number(row["入库"]);
+      const priorInflow = Number(prior?.["入库"]);
+      const currentDays = Number(row["入库_n"]);
+      const priorDays = Number(prior?.["入库_n"]);
+      if (!(currentInflow > 0) || !(priorInflow > 0) || currentDays < 7 || priorDays < 7) return null;
+      return {
+        isoYear: latest.isoYear,
+        isoWeek: latest.isoWeek,
+        station: row.station,
+        basin: row["流域"],
+        currentInflow,
+        priorInflow,
+        currentDays,
+        priorDays,
+        yoy: ((currentInflow / priorInflow) - 1) * 100,
+        source: "来水_周度.csv"
+      };
+    })
+    .filter((row) => row && row.yoy > 0)
+    .sort((a, b) => b.yoy - a.yoy);
+  return candidates[0] || null;
+};
+
+const hydroInflowYoyHighlight = workbench.hydroInflowYoyHighlight || buildHydroInflowYoyHighlight();
+
 const latestDayAheadWeeks = [...new Set((workbench.dayAheadWeeklyHistory || []).map((row) => row.weekStart))]
   .sort()
   .slice(-2);
@@ -28,6 +76,7 @@ const homeWorkbench = {
     row.isoYear === Number(workbench.hydroWeeklyRelease?.isoYear) - 1
     && row.isoWeek === workbench.hydroWeeklyRelease?.isoWeek
   ),
+  hydroInflowYoyHighlight,
   hydroHourlyLatest: workbench.hydroHourlyLatest || [],
   spotWeeklyLatest: workbench.spotWeeklyLatest || [],
   proxyPurchaseLatest: workbench.proxyPurchaseLatest || [],

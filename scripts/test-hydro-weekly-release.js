@@ -99,5 +99,9 @@ try {
   assert(mondayFull.daysCovered === 7 && mondayFull.missingDates.length === 0, "Monday full-week coverage mismatch");
   console.log("Hydro Sunday provisional / Monday six-day or seven-day final transition passed.");
 } finally {
-  fs.rmSync(tempRoot, { recursive: true, force: true });
+  try {
+    fs.rmSync(tempRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  } catch (error) {
+    console.warn(`Hydro test passed but temporary directory cleanup was deferred: ${error.code || error.message}`);
+  }
 }

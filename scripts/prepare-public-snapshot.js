@@ -63,12 +63,23 @@ workbench.hydroWeeklyHistory = (workbench.hydroWeeklyHistory || []).map((row) =>
 });
 
 const addMonthlyYoy = (key, valueField, outputField) => {
-  const lookup = new Map((workbench[key] || []).map((row) => [`${row.province}|${monthKey(row.month)}`, Number(row[valueField]) ]));
+  const numericOrNull = (value) => {
+    if (value === null || value === undefined || String(value).trim() === "") return null;
+    const number = Number(value);
+    return Number.isFinite(number) ? number : null;
+  };
+  const lookup = new Map((workbench[key] || [])
+    .map((row) => [`${row.province}|${monthKey(row.month)}`, numericOrNull(row[valueField])])
+    .filter(([, value]) => value !== null));
   workbench[key] = (workbench[key] || []).map((row) => {
     const month = monthKey(row.month);
     const priorMonth = `${Number(month.slice(0, 4)) - 1}${month.slice(4)}`;
     const prior = lookup.get(`${row.province}|${priorMonth}`);
-    return prior ? { ...row, [outputField]: Number(((Number(row[valueField]) / prior - 1) * 100).toFixed(1)) } : row;
+    const current = numericOrNull(row[valueField]);
+    if (current === null) return { ...row, [outputField]: null };
+    return prior !== undefined && prior !== 0
+      ? { ...row, [outputField]: Number(((current / prior - 1) * 100).toFixed(1)) }
+      : row;
   });
 };
 addMonthlyYoy("proxyPurchaseHistory", "proxyPrice", "proxyYoy");

@@ -1506,6 +1506,78 @@ tbody tr:hover { background: #eef3f6; }
 .consumption-ranking-chart { height: 700px; }
 .consumption-ranking-table { max-height: 700px; overflow: auto; }
 .consumption-ranking-table thead { position: sticky; top: 0; z-index: 1; }
+.province-ranking-table { max-height: 720px; overflow: auto; margin-top: 14px; }
+.system-fee-ranking-table { max-height: 720px; }
+.system-fee-ranking-table table { min-width: 1080px; }
+.proxy-ranking-table table { min-width: 620px; }
+.province-ranking-table thead { position: sticky; top: 0; z-index: 1; }
+.province-ranking-table tr.is-missing td { color: var(--muted, #74808a); background: var(--surface-soft, #f6f8f9); }
+.province-ranking-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+.province-rank-stat {
+  position: relative;
+  min-height: 94px;
+  padding: 15px 17px;
+  overflow: hidden;
+  border: 1px solid var(--line-soft, #d9e2e7);
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(255,255,255,.98), rgba(246,248,249,.92));
+}
+.province-rank-stat::after {
+  content: "";
+  position: absolute;
+  right: -25px;
+  bottom: -35px;
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: .07;
+}
+.province-rank-stat span,
+.province-rank-stat small { display: block; color: var(--muted, #74808a); }
+.province-rank-stat span { margin-bottom: 7px; font-size: 12px; font-weight: 700; }
+.province-rank-stat strong { display: block; color: var(--ink-950, #29343c); font-size: 20px; font-variant-numeric: tabular-nums; }
+.province-rank-stat small { margin-top: 5px; font-size: 12px; }
+.province-rank-stat.is-high { color: #c08d45; border-top: 3px solid #c8a260; }
+.province-rank-stat.is-median { color: var(--accent, #607d98); border-top: 3px solid var(--accent, #607d98); }
+.province-rank-stat.is-low { color: #7896aa; border-top: 3px solid #7896aa; }
+.proxy-ranking-value-head { min-width: 300px; }
+.proxy-ranking-value-cell { position: relative; min-width: 300px; overflow: hidden; font-variant-numeric: tabular-nums; }
+.proxy-ranking-value-cell strong { position: relative; z-index: 2; }
+.proxy-ranking-value-bar { position: absolute; z-index: 0; left: 0; top: 25%; bottom: 25%; border-radius: 5px; background: #607d98; opacity: .16; }
+.system-fee-total-head { min-width: 210px; }
+.system-fee-total-cell { position: relative; min-width: 210px; overflow: hidden; font-variant-numeric: tabular-nums; }
+.system-fee-total-cell strong { position: relative; z-index: 2; }
+.system-fee-zero-line { position: absolute; z-index: 0; top: 20%; bottom: 20%; left: 50%; width: 1px; background: rgba(96,125,152,.2); }
+.system-fee-value-bar { position: absolute; z-index: 0; top: 25%; bottom: 25%; border-radius: 5px; opacity: .2; }
+.system-fee-value-bar.is-positive { left: 50%; background: #607d98; }
+.system-fee-value-bar.is-negative { right: 50%; background: #c85c54; }
+.system-fee-component-panel { margin-top: 22px; padding: 18px; border: 1px solid rgba(96,125,152,.2); border-radius: 14px; background: linear-gradient(135deg, rgba(244,248,251,.88), rgba(255,255,255,.95)); }
+.system-fee-component-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
+.system-fee-component-head h3 { margin: 0 0 5px; font-size: 16px; color: #273746; }
+.system-fee-component-head p { margin: 0; color: #74808a; font-size: 12px; line-height: 1.6; }
+.system-fee-component-table { max-height: 520px; border: 1px solid rgba(96,125,152,.16); border-radius: 10px; background: #fff; }
+.system-fee-component-table table { min-width: 720px; }
+.system-fee-component-table th { position: sticky; top: 0; z-index: 2; background: #f2f6f9; }
+.system-fee-component-table tr.is-subcomponent td:nth-child(2) { padding-left: 30px; color: #657684; }
+.system-fee-component-table tr.is-subcomponent td:first-child { color: #9aa8b3; }
+.system-fee-component-table td:last-child { font-variant-numeric: tabular-nums; }
+.system-fee-component-jump { white-space: nowrap; padding: 5px 10px; font-size: 11px; color: #496983; border-color: rgba(73,105,131,.24); background: #eef4f8; }
+.system-fee-component-jump:hover { background: #ddeaf2; }
+@media (max-width: 760px) {
+  .system-fee-component-panel { padding: 14px 12px; }
+  .system-fee-component-head { flex-direction: column; gap: 8px; }
+}
+.province-rank-badge { display: inline-grid; place-items: center; min-width: 25px; height: 25px; padding: 0 6px; border-radius: 999px; font-weight: 700; }
+.province-ranking-table tr.rank-1 .province-rank-badge { color: #7c5b20; background: #f2dfad; }
+.province-ranking-table tr.rank-2 .province-rank-badge { color: #586774; background: #dfe6ea; }
+.province-ranking-table tr.rank-3 .province-rank-badge { color: #7b5843; background: #ead5c8; }
+.province-ranking-table tbody tr:hover td { background-color: rgba(229,237,243,.58); }
 .consumption-operation-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .consumption-operation-grid {
   display: grid;
@@ -1519,10 +1591,14 @@ tbody tr:hover { background: #eef3f6; }
   .consumption-ranking-layout { grid-template-columns: 1fr; }
   .consumption-ranking-chart { height: 620px; }
   .consumption-ranking-table { max-height: 420px; }
+  .province-ranking-table { max-height: 520px; }
   .consumption-operation-grid { grid-template-columns: 1fr; }
   .consumption-operation-grid .echart { height: 240px; }
 }
 @media (max-width: 720px) {
+  .province-ranking-summary { grid-template-columns: 1fr; gap: 8px; }
+  .province-rank-stat { min-height: 78px; padding: 12px 14px; }
+  .province-rank-stat strong { font-size: 18px; }
   .consumption-freshness-grid,
   .consumption-summary-grid,
   .consumption-operation-summary { grid-template-columns: 1fr !important; }

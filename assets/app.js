@@ -291,59 +291,15 @@
   };
 
   const buildHydroWeeklySignal = (release) => {
-    if (!release?.rows?.length) return null;
-    const normalizeStation = (value) => String(value || "").replace(/水库|水电站/g, "");
-    const priorYearByStation = new Map(
-      (data.hydroWeeklyHistory || [])
-        .filter((row) => row.isoYear === release.isoYear - 1 && row.isoWeek === release.isoWeek)
-        .map((row) => [normalizeStation(row.station), row])
-    );
-    const jinshaFocus = ["溪洛渡", "向家坝"].map((station) => {
-      const current = release.rows.find((row) => normalizeStation(row.station) === station);
-      const priorYear = priorYearByStation.get(station);
-      if (!current || !(Number(current.inflow) > 0) || !(Number(priorYear?.inflow) > 0)) return null;
+    const highlight = data.hydroInflowYoyHighlight;
+    if (highlight) {
       return {
-        station,
-        inflow: Number(current.inflow),
-        yoy: ((Number(current.inflow) / Number(priorYear.inflow)) - 1) * 100,
-      };
-    }).filter(Boolean);
-    if (jinshaFocus.length === 2) {
-      return {
-        headline: "金沙江来水同比高增",
-        detail: jinshaFocus
-          .map((row) => `${row.station}${fmt(row.inflow)}m³/s、同比${pct(row.yoy)}`)
-          .join("；"),
+        headline: `${highlight.station}来水同比${pct(highlight.yoy)}`,
+        detail: `${highlight.station}入库均值${fmt(highlight.currentInflow)}m³/s，去年同期${fmt(highlight.priorInflow)}m³/s；两期均${highlight.currentDays}/7天`,
+        isStrictYoy: true,
       };
     }
-    const priorByStation = new Map(
-      (data.hydroWeeklyLatest || []).map((row) => [normalizeStation(row.station), row])
-    );
-    const byBasin = new Map();
-    release.rows.forEach((row) => {
-      const prior = priorByStation.get(normalizeStation(row.station));
-      if (!prior || !(Number(prior.inflow) > 0) || !(Number(row.inflow) > 0)) return;
-      if (!byBasin.has(row.basin)) byBasin.set(row.basin, []);
-      byBasin.get(row.basin).push({ current: Number(row.inflow), prior: Number(prior.inflow) });
-    });
-    const signals = [...byBasin.entries()].map(([basin, rows]) => {
-      const current = rows.reduce((sum, row) => sum + row.current, 0) / rows.length;
-      const prior = rows.reduce((sum, row) => sum + row.prior, 0) / rows.length;
-      return { basin, change: ((current / prior) - 1) * 100, stationCount: rows.length };
-    });
-    const preferredOrder = ["大渡河", "金沙江", "雅砻江"];
-    signals.sort((a, b) => {
-      const aIndex = preferredOrder.indexOf(a.basin);
-      const bIndex = preferredOrder.indexOf(b.basin);
-      if (aIndex !== -1 || bIndex !== -1) return (aIndex === -1 ? 99 : aIndex) - (bIndex === -1 ? 99 : bIndex);
-      return b.stationCount - a.stationCount;
-    });
-    const focus = signals[0];
-    if (!focus) return null;
-    return {
-      headline: `${focus.basin}环比${pct(focus.change)}`,
-      detail: signals.map((row) => `${row.basin}${pct(row.change)}`).join("、"),
-    };
+    return null;
   };
 
   const renderDashboard = () => {
@@ -369,10 +325,14 @@
         ? `；缺 ${hydroRelease.missingDates.map((value) => value.slice(5)).join("、")}`
         : "";
       setText("metric-hydro-signal", weeklySignal?.headline || `W${hydroRelease.isoWeek} ${hydroRelease.status === "final" ? "完整" : "临时"}`);
+      if (weeklySignal?.isStrictYoy) {
+        setText("metric-hydro-note", `W${data.hydroInflowYoyHighlight.isoWeek} 同周同比；${weeklySignal.detail}`);
+      } else {
       const coverage = hydroRelease.status === "final" && hydroRelease.daysCovered < hydroRelease.daysExpected
         ? `按 ${hydroRelease.daysCovered} 个有效日汇总`
         : `${hydroRelease.daysCovered}/${hydroRelease.daysExpected} 个观测日`;
       setText("metric-hydro-note", `W${hydroRelease.isoWeek} ${coverage}；${weeklySignal?.detail || `${hydroRelease.stationCount}站`}${missing}`);
+      }
     }
     setText("metric-spot", `${fmt(avgSpot, 0)}`);
     setText("metric-spot-note", `最新电价数据截至 ${latestPriceDate}，单位元/MWh`);
@@ -384,7 +344,7 @@
     if (hydroRelease) {
       setText("freshness-hydro-week", `W${hydroRelease.isoWeek} ${hydroRelease.status === "final" ? "完整" : "临时"}｜截至 ${hydroRelease.dataThroughTime.slice(0, 16)}`);
     }
-    setText("freshness-hydro-hour", String(freshness.hydroHourly || latestHour.time || "").slice(0, 10));
+    setText("freshness-hydro-hour", String(freshness.hydroHourly || latestHour.time || "").slice(0, 16));
     const weather = window.WEATHER_DATA;
     const weatherStatusLabel = weather?.weekStatus === "provisional"
       ? `临时值 ${weather.daysCovered}/${weather.daysExpected}天`
@@ -395,8 +355,13 @@
       ? `W${weather.isoWeek} 截至 ${weather.dataThrough}；${weatherStatusLabel}；完整周截至 ${weather.completeWeekEnd}`
       : weather?.weekEnd ? `完整周截至 ${weather.weekEnd}` : "-";
     setText("freshness-weather", weatherFreshness);
-    setText("freshness-spot", `截至 ${latestPriceDate}`);
-    setText("freshness-proxy", freshness.proxyMonthly || latestProxy?.month || "-");
+    const comparablePriceLabel = `${freshness.dayAheadDailyProvinceCount || data.dayAheadDailyLatest?.length || "-"}省至 ${String(latestPriceDate).slice(5)}`;
+    const additionalPriceLabel = freshness.dayAheadAdditional && freshness.dayAheadAdditional > latestPriceDate
+      ? `｜局部至 ${String(freshness.dayAheadAdditional).slice(5)}`
+      : "";
+    setText("freshness-spot", `${comparablePriceLabel}${additionalPriceLabel}`);
+    const proxyCoverage = freshness.proxyMonthlyProvinceCount ? `${freshness.proxyMonthlyProvinceCount}省` : "";
+    setText("freshness-proxy", `${freshness.proxyMonthly || latestProxy?.month || "-"}（${proxyCoverage}最新披露）`);
     const latestConsumption = consumptionData?.nationalUtilization
       ? [...consumptionData.nationalUtilization].reverse().find((row) => row.windCumulativeRate !== null && row.solarCumulativeRate !== null)
       : null;
@@ -423,15 +388,16 @@
       ? benchmarkValues.reduce((sum, value) => sum + value, 0) / benchmarkValues.length
       : null;
     const spotSpread = avgBenchmark ? avgSpot - avgBenchmark : null;
+    const inflowHighlight = data.hydroInflowYoyHighlight;
     const hydroWeekEnd = isoWeekEndDate(latestWeek.isoYear, latestWeek.isoWeek);
     const hydroWeekIsStale = hydroWeekEnd < data.updatedAt;
-    const hydroPhrase = hydroWeekIsStale
-      ? `公司水电最新完整周截至 ${hydroWeekEnd}；小时水情截至 ${freshness.hydroHourly || latestHour.time}`
-      : goodHydroStations.length
-        ? `${goodHydroStations.slice(0, 2).map((row) => row.station).join("、")}来水同比改善`
-        : strongestRiver
-          ? `${strongestRiver.river}近 7 日较 QTD ${strongestRiver.avg7dInflow >= strongestRiver.qtdInflow ? "改善" : "基本持平"}`
-          : "重点流域等待更多样本";
+    const hydroPhrase = inflowHighlight
+      ? `${inflowHighlight.station}W${inflowHighlight.isoWeek}来水同比${pct(inflowHighlight.yoy)}（两期均${inflowHighlight.currentDays}/7天）`
+      : hydroWeekIsStale
+        ? `公司水电最新完整周截至 ${hydroWeekEnd}；小时水情截至 ${freshness.hydroHourly || latestHour.time}`
+        : goodHydroStations.length
+          ? `${goodHydroStations.slice(0, 2).map((row) => row.station).join("、")}来水同比改善`
+          : "重点流域同周同比样本不足";
     const dayAheadWeeks = [...new Set((data.dayAheadWeeklyHistory || []).map((row) => row.weekStart))].sort().reverse();
     const latestDayAheadWeek = dayAheadWeeks[0];
     const previousDayAheadWeek = dayAheadWeeks[1];
@@ -469,9 +435,7 @@
       : capacityDemandGap > 0
         ? "装机增速仍快于用电，供需总体偏松"
         : "用电增速快于装机，供需边际收紧";
-    const hydroEdge = strongestRiver?.qtdInflow
-      ? ((Number(strongestRiver.avg7dInflow || 0) / Number(strongestRiver.qtdInflow)) - 1) * 100
-      : null;
+    const hydroEdge = Number.isFinite(Number(inflowHighlight?.yoy)) ? Number(inflowHighlight.yoy) : null;
     const weatherRows = weather?.rows || [];
     const hottestWeatherRows = [...weatherRows]
       .filter((row) => Number.isFinite(Number(row.temperature_yoy_c)) && Number(row.temperature_yoy_c) > 0)
@@ -523,7 +487,9 @@
     const changjiangWeekly = hydroCompanyLatest.find((row) => row.company === "长江电力");
     const sparseHydroCompanies = hydroCompanyLatest.filter((row) => row.power != null && Number(row.days) <= 2);
     const missingHydroCompanies = hydroCompanyLatest.filter((row) => row.power == null);
-    const hydroHeadline = guiguanWeekly?.week === freshness.hydroCompanyWeekly && Number(guiguanWeekly.yoy) > 0
+    const hydroHeadline = inflowHighlight
+      ? `${inflowHighlight.station}来水同比高增`
+      : guiguanWeekly?.week === freshness.hydroCompanyWeekly && Number(guiguanWeekly.yoy) > 0
       ? "桂冠水电周度同比高增"
       : positiveHydroByBasin?.basin === "大渡河" ? "四川来水同比大增" : "重点流域来水同比改善";
     setText(
@@ -550,7 +516,10 @@
     const missingDetail = missingHydroCompanies.length
       ? `；${missingHydroCompanies.map((row) => row.company.replace("（水电）", "")).join("、")}暂无本周数据`
       : "";
-    setText("watch-hydro", `${companyHydroDetail}${sparseDetail}${missingDetail}。`);
+    const inflowYoyDetail = inflowHighlight
+      ? `W${inflowHighlight.isoWeek}${inflowHighlight.station}入库均值${fmt(inflowHighlight.currentInflow)}m³/s、同比${pct(inflowHighlight.yoy)}（两期均${inflowHighlight.currentDays}/7天）；`
+      : "";
+    setText("watch-hydro", `${inflowYoyDetail}${companyHydroDetail}${sparseDetail}${missingDetail}。`);
 
     const demandEdge = latestPower?.totalYoy === null || latestPower?.totalYoy === undefined
       ? null
@@ -582,7 +551,9 @@
         raw: hydroEdge === null ? "-" : `${hydroEdge >= 0 ? "+" : ""}${hydroEdge.toFixed(1)}%`,
         status: hydroEdge === null ? "等待数据" : hydroEdge >= 5 ? "来水改善" : hydroEdge <= -5 ? "来水偏弱" : "来水持平",
         tone: hydroEdge === null ? "neutral" : hydroEdge >= 5 ? "loose" : hydroEdge <= -5 ? "tight" : "neutral",
-        detail: "重点流域近 7 日来水较 QTD"
+        detail: inflowHighlight
+          ? `${inflowHighlight.station}W${inflowHighlight.isoWeek}同周同比；本期与去年同期均${inflowHighlight.currentDays}/7天`
+          : "重点电站同周同比样本不足"
       }
     ];
     const tightSignals = temperatureRows.filter((row) => row.tone === "tight");
@@ -673,6 +644,7 @@
     const threeGorges = data.hydroWeeklyLatest.find((row) => row.station === "三峡") || latestWeek;
     const riverQtd = buildRiverQtd();
     const focusQtd = riverQtd.find((row) => row.river === "雅砻江") || riverQtd.find((row) => row.river === "大渡河") || riverQtd[0];
+    const inflowHighlight = data.hydroInflowYoyHighlight || null;
 
     setText("hydro-page-week", weekEndDate(latestWeek));
     setText("hydro-page-week-note", `三峡入库 ${fmt(threeGorges.inflow)} m3/s，同比 ${pct(threeGorges.inflowYoy)}，周度样本 ${data.hydroWeeklyLatest.length} 个`);
@@ -684,16 +656,16 @@
         ? `；缺 ${release.missingDates.map((value) => value.slice(5)).join("、")}`
         : "";
       setText("hydro-page-week", weeklySignal?.headline || `${releaseWeek} ${releaseStatus}`);
-      setText(
-        "hydro-page-week-note",
-        `${releaseWeek} ${release.status === "final" && release.daysCovered < release.daysExpected ? `按 ${release.daysCovered} 个有效日汇总` : `${release.daysCovered}/${release.daysExpected} 个观测日`}；${weeklySignal?.detail || `${release.stationCount}站`}${missing}`
+      setText("hydro-page-week-note", weeklySignal?.isStrictYoy
+        ? `${releaseWeek} 同周同比；${weeklySignal.detail}`
+        : `${releaseWeek} ${release.status === "final" && release.daysCovered < release.daysExpected ? `按 ${release.daysCovered} 个有效日汇总` : `${release.daysCovered}/${release.daysExpected} 个观测日`}；${weeklySignal?.detail || `${release.stationCount}站`}${missing}`
       );
     }
     setText("hydro-page-hour", latestHour.time.slice(5));
     setText("hydro-page-hour-note", `${latestHour.river} ${latestHour.station} 入库 ${fmt(latestHour.inflow)} m3/s`);
-    if (focusQtd) {
-      setText("hydro-page-qtd", `${focusQtd.river} ${fmt(focusQtd.qtdInflow)}`);
-      setText("hydro-page-qtd-note", `近7日 ${fmt(focusQtd.avg7dInflow)}；近14日 ${fmt(focusQtd.avg14dInflow)}；${focusQtd.signal}`);
+    if (inflowHighlight) {
+      setText("hydro-page-qtd", `${inflowHighlight.station} ${pct(inflowHighlight.yoy)}`);
+      setText("hydro-page-qtd-note", `W${inflowHighlight.isoWeek}同周同比；${fmt(inflowHighlight.currentInflow)} vs ${fmt(inflowHighlight.priorInflow)} m³/s；两期均${inflowHighlight.currentDays}/7天`);
     }
 
     const freshness = data.freshness || {};
@@ -1748,6 +1720,79 @@
       renderProxyHistory(proxySelect.value);
     }
 
+    const proxyRankingMonth = document.getElementById("proxy-ranking-month");
+    const proxyRankingBody = document.getElementById("proxy-ranking-body");
+    const proxyRankingNote = document.getElementById("proxy-ranking-note");
+    const proxyRankingCoverage = document.getElementById("proxy-ranking-coverage");
+    const proxyRankingHigh = document.getElementById("proxy-ranking-high");
+    const proxyRankingHighProvince = document.getElementById("proxy-ranking-high-province");
+    const proxyRankingMedian = document.getElementById("proxy-ranking-median");
+    const proxyRankingLow = document.getElementById("proxy-ranking-low");
+    const proxyRankingLowProvince = document.getElementById("proxy-ranking-low-province");
+    const proxyRankingMonths = data.proxyPurchaseHistory
+      ? [...new Set(data.proxyPurchaseHistory.map((row) => row.month).filter(Boolean))].sort((a, b) => String(b).localeCompare(String(a)))
+      : [];
+    const proxyRankingProvinces = data.proxyPurchaseHistory
+      ? [...new Set(data.proxyPurchaseHistory.map((row) => row.province).filter(Boolean))].sort((a, b) => a.localeCompare(b, "zh-Hans-CN"))
+      : [];
+    const renderProxyRanking = (month) => {
+      if (!proxyRankingBody) return;
+      const rowsByProvince = new Map(data.proxyPurchaseHistory.filter((row) => row.month === month).map((row) => [row.province, row]));
+      const rows = proxyRankingProvinces
+        .map((province) => rowsByProvince.get(province) || { province, month, proxyPrice: null, proxyWow: null })
+        .sort((a, b) => {
+          const aValid = a.proxyPrice !== null && a.proxyPrice !== undefined;
+          const bValid = b.proxyPrice !== null && b.proxyPrice !== undefined;
+          if (aValid !== bValid) return aValid ? -1 : 1;
+          if (aValid && Number(b.proxyPrice) !== Number(a.proxyPrice)) return Number(b.proxyPrice) - Number(a.proxyPrice);
+          return String(a.province).localeCompare(String(b.province), "zh-Hans-CN");
+        });
+      const validRows = rows.filter((row) => row.proxyPrice !== null && row.proxyPrice !== undefined);
+      const validCount = validRows.length;
+      const maxPrice = Math.max(...validRows.map((row) => Number(row.proxyPrice)), 1);
+      const sortedPrices = validRows.map((row) => Number(row.proxyPrice)).sort((a, b) => a - b);
+      const medianPrice = sortedPrices.length % 2
+        ? sortedPrices[(sortedPrices.length - 1) / 2]
+        : (sortedPrices[sortedPrices.length / 2 - 1] + sortedPrices[sortedPrices.length / 2]) / 2;
+      const highest = validRows[0];
+      const lowest = validRows[validRows.length - 1];
+      if (proxyRankingHigh) proxyRankingHigh.textContent = highest ? `${fmt(highest.proxyPrice, 1)} 元/MWh` : "-";
+      if (proxyRankingHighProvince) proxyRankingHighProvince.textContent = highest?.province || "-";
+      if (proxyRankingMedian) proxyRankingMedian.textContent = Number.isFinite(medianPrice) ? `${fmt(medianPrice, 1)} 元/MWh` : "-";
+      if (proxyRankingLow) proxyRankingLow.textContent = lowest ? `${fmt(lowest.proxyPrice, 1)} 元/MWh` : "-";
+      if (proxyRankingLowProvince) proxyRankingLowProvince.textContent = lowest?.province || "-";
+      let rank = 0;
+      proxyRankingBody.innerHTML = rows.map((row) => {
+        const hasPrice = row.proxyPrice !== null && row.proxyPrice !== undefined;
+        if (hasPrice) rank += 1;
+        const barWidth = hasPrice ? Math.max(3, Math.min(100, Number(row.proxyPrice) / maxPrice * 100)) : 0;
+        const rankClass = rank <= 3 && hasPrice ? ` rank-${rank}` : "";
+        return `
+          <tr class="${hasPrice ? "" : "is-missing"}${rankClass}">
+            <td><span class="province-rank-badge">${hasPrice ? rank : "-"}</span></td>
+            <td>${row.province}</td>
+            <td class="proxy-ranking-value-cell">
+              ${hasPrice ? `<span class="proxy-ranking-value-bar" style="width:${barWidth}%"></span>` : ""}
+              <strong>${fmt(row.proxyPrice, 1)}</strong>
+            </td>
+            <td>${pct(row.proxyWow)}</td>
+          </tr>
+        `;
+      }).join("");
+      const missingCount = rows.length - validCount;
+      if (proxyRankingCoverage) proxyRankingCoverage.textContent = `${validCount} / ${rows.length} 个省份有价格`;
+      if (proxyRankingNote) proxyRankingNote.textContent = `${month}，按代理购电价降序${missingCount ? `；${missingCount} 个省份暂无本月价格，列于表尾` : "；全部省份均有价格"}`;
+    };
+    if (proxyRankingMonth && proxyRankingBody && proxyRankingMonths.length) {
+      proxyRankingMonth.innerHTML = proxyRankingMonths.map((month) => {
+        const [year, monthNumber] = String(month).split("-");
+        return `<option value="${month}">${year}年${monthNumber}月</option>`;
+      }).join("");
+      proxyRankingMonth.value = proxyRankingMonths[0];
+      proxyRankingMonth.addEventListener("change", () => renderProxyRanking(proxyRankingMonth.value));
+      renderProxyRanking(proxyRankingMonth.value);
+    }
+
     const systemFeeSelect = document.getElementById("system-fee-province");
     const systemFeeNote = document.getElementById("system-fee-province-note");
     const systemFeeBody = document.getElementById("system-fee-history-body");
@@ -1810,6 +1855,7 @@
           <td>${fmt(row.coalCapacity, 1)}</td>
           <td>${fmt(row.ancillary, 1)}</td>
           <td>${fmt(row.pumpedStorage, 1)}</td>
+          <td>${fmt(row.renewableMechanism, 1)}</td>
         </tr>
       `).join("");
       if (systemFeeToggle) systemFeeToggle.textContent = systemFeeExpanded ? "收起" : `展开全部 ${rows.length}`;
@@ -1826,6 +1872,168 @@
         });
       }
       renderSystemFeeHistory(systemFeeSelect.value);
+    }
+
+    const systemFeeComponentMonth = document.getElementById("system-fee-component-month");
+    const systemFeeComponentScope = document.getElementById("system-fee-component-scope");
+    const systemFeeComponentBody = document.getElementById("system-fee-component-body");
+    const systemFeeComponentNote = document.getElementById("system-fee-component-note");
+    const systemFeeComponentStatus = document.getElementById("system-fee-component-status");
+    const systemFeeComponentTitle = document.getElementById("system-fee-component-title");
+    const componentRows = Array.isArray(data.systemFeeComponents) ? data.systemFeeComponents : [];
+    const componentCoverage = Array.isArray(data.systemFeeComponentCoverage) ? data.systemFeeComponentCoverage : [];
+    const componentMonths = [...new Set(componentCoverage.map((row) => row.month).filter(Boolean))]
+      .sort((a, b) => String(b).localeCompare(String(a)));
+    const componentScopesForMonth = (month) => componentCoverage
+      .filter((row) => row.month === month)
+      .sort((a, b) => {
+        const aMissing = a.status === "NOT_PUBLISHED";
+        const bMissing = b.status === "NOT_PUBLISHED";
+        if (aMissing !== bMissing) return aMissing ? 1 : -1;
+        return String(a.gridScope).localeCompare(String(b.gridScope), "zh-Hans-CN");
+      });
+    const componentLevelLabel = {
+      total: "合计",
+      total_tier: "分档合计",
+      component: "一级分项",
+      subcomponent: "二级子项"
+    };
+    const formatComponentMonth = (month) => {
+      const [year, monthNumber] = String(month).split("-");
+      return `${year}年${Number(monthNumber)}月`;
+    };
+    const renderSystemFeeComponents = (month, gridScope) => {
+      if (!systemFeeComponentBody) return;
+      const componentScopes = componentScopesForMonth(month);
+      const coverage = componentScopes.find((row) => row.gridScope === gridScope);
+      const rows = componentRows.filter((row) => row.month === month && row.gridScope === gridScope);
+      if (systemFeeComponentTitle) systemFeeComponentTitle.textContent = `${formatComponentMonth(month)}系统运行费完整分项`;
+      if (!rows.length) {
+        systemFeeComponentBody.innerHTML = `<tr class="is-missing"><td>-</td><td colspan="3">${formatComponentMonth(month)}暂未公布，不补值</td></tr>`;
+        if (systemFeeComponentStatus) systemFeeComponentStatus.textContent = "暂未公布";
+        if (systemFeeComponentNote) systemFeeComponentNote.textContent = coverage?.notes || `${gridScope} 暂无${formatComponentMonth(month)}公开表`;
+        return;
+      }
+      systemFeeComponentBody.innerHTML = rows.map((row) => {
+        const detail = row.valueTier || row.parentItem || "-";
+        const indentClass = row.itemLevel === "subcomponent" ? " is-subcomponent" : "";
+        return `<tr class="${indentClass}">
+          <td>${componentLevelLabel[row.itemLevel] || row.itemLevel}</td>
+          <td>${row.item}</td>
+          <td>${detail}</td>
+          <td><strong>${fmt(row.value, 3)}</strong></td>
+        </tr>`;
+      }).join("");
+      const statusText = coverage?.status === "IMAGE_VERIFIED"
+        ? "原表图已核"
+        : coverage?.status === "IMAGE_VERIFIED_REUSED_DETAIL"
+          ? "合计已核·分项复用"
+          : "原值保留·待复核";
+      if (systemFeeComponentStatus) systemFeeComponentStatus.textContent = statusText;
+      if (systemFeeComponentNote) systemFeeComponentNote.textContent = `${gridScope} · ${formatComponentMonth(month)} · ${rows.length}条数值`;
+    };
+    const populateSystemFeeComponentScopes = (month, preferredScope = null) => {
+      if (!systemFeeComponentScope) return;
+      const componentScopes = componentScopesForMonth(month);
+      systemFeeComponentScope.innerHTML = componentScopes.map((row) => `<option value="${row.gridScope}">${row.gridScope}${row.status === "NOT_PUBLISHED" ? "（未公布）" : ""}</option>`).join("");
+      systemFeeComponentScope.value = preferredScope && componentScopes.some((row) => row.gridScope === preferredScope)
+        ? preferredScope
+        : (componentScopes.some((row) => row.gridScope === "安徽电网") ? "安徽电网" : componentScopes[0]?.gridScope || "");
+      renderSystemFeeComponents(month, systemFeeComponentScope.value);
+    };
+    if (systemFeeComponentMonth && systemFeeComponentScope && componentMonths.length) {
+      systemFeeComponentMonth.innerHTML = componentMonths.map((month) => `<option value="${month}">${formatComponentMonth(month)}</option>`).join("");
+      systemFeeComponentMonth.value = componentMonths[0];
+      systemFeeComponentMonth.addEventListener("change", () => populateSystemFeeComponentScopes(systemFeeComponentMonth.value));
+      systemFeeComponentScope.addEventListener("change", () => renderSystemFeeComponents(systemFeeComponentMonth.value, systemFeeComponentScope.value));
+      populateSystemFeeComponentScopes(systemFeeComponentMonth.value);
+    }
+
+    const systemFeeRankingMonth = document.getElementById("system-fee-ranking-month");
+    const systemFeeRankingBody = document.getElementById("system-fee-ranking-body");
+    const systemFeeRankingNote = document.getElementById("system-fee-ranking-note");
+    const systemFeeRankingCoverage = document.getElementById("system-fee-ranking-coverage");
+    const systemFeeRankingHigh = document.getElementById("system-fee-ranking-high");
+    const systemFeeRankingHighProvince = document.getElementById("system-fee-ranking-high-province");
+    const systemFeeRankingMedian = document.getElementById("system-fee-ranking-median");
+    const systemFeeRankingLow = document.getElementById("system-fee-ranking-low");
+    const systemFeeRankingLowProvince = document.getElementById("system-fee-ranking-low-province");
+    const systemFeeRankingMonths = data.systemFeeHistory
+      ? [...new Set(data.systemFeeHistory.map((row) => row.month).filter(Boolean))].sort((a, b) => String(b).localeCompare(String(a)))
+      : [];
+    const renderSystemFeeRanking = (month) => {
+      if (!systemFeeRankingBody) return;
+      const rows = data.systemFeeHistory
+        .filter((row) => row.month === month)
+        .sort((a, b) => {
+          const aValid = a.total !== null && a.total !== undefined;
+          const bValid = b.total !== null && b.total !== undefined;
+          if (aValid !== bValid) return aValid ? -1 : 1;
+          if (aValid && Number(b.total) !== Number(a.total)) return Number(b.total) - Number(a.total);
+          return String(a.province).localeCompare(String(b.province), "zh-Hans-CN");
+        });
+      const validCount = rows.filter((row) => row.total !== null && row.total !== undefined).length;
+      const validRows = rows.filter((row) => row.total !== null && row.total !== undefined);
+      const maxAbsTotal = Math.max(...validRows.map((row) => Math.abs(Number(row.total))), 1);
+      const sortedTotals = validRows.map((row) => Number(row.total)).sort((a, b) => a - b);
+      const medianTotal = sortedTotals.length % 2
+        ? sortedTotals[(sortedTotals.length - 1) / 2]
+        : (sortedTotals[sortedTotals.length / 2 - 1] + sortedTotals[sortedTotals.length / 2]) / 2;
+      const highest = validRows[0];
+      const lowest = validRows[validRows.length - 1];
+      if (systemFeeRankingHigh) systemFeeRankingHigh.textContent = highest ? `${fmt(highest.total, 1)} 元/MWh` : "-";
+      if (systemFeeRankingHighProvince) systemFeeRankingHighProvince.textContent = highest?.province || "-";
+      if (systemFeeRankingMedian) systemFeeRankingMedian.textContent = Number.isFinite(medianTotal) ? `${fmt(medianTotal, 1)} 元/MWh` : "-";
+      if (systemFeeRankingLow) systemFeeRankingLow.textContent = lowest ? `${fmt(lowest.total, 1)} 元/MWh` : "-";
+      if (systemFeeRankingLowProvince) systemFeeRankingLowProvince.textContent = lowest?.province || "-";
+      let rank = 0;
+      systemFeeRankingBody.innerHTML = rows.map((row) => {
+        const hasTotal = row.total !== null && row.total !== undefined;
+        if (hasTotal) rank += 1;
+        const value = hasTotal ? Number(row.total) : null;
+        const barWidth = hasTotal ? Math.min(50, Math.abs(value) / maxAbsTotal * 50) : 0;
+        const rankClass = rank <= 3 && hasTotal ? ` rank-${rank}` : "";
+        return `
+          <tr class="${hasTotal ? "" : "is-missing"}${rankClass}">
+            <td><span class="province-rank-badge">${hasTotal ? rank : "-"}</span></td>
+            <td>${row.province}</td>
+            <td class="system-fee-total-cell">
+              ${hasTotal ? `<span class="system-fee-zero-line" aria-hidden="true"></span><span class="system-fee-value-bar ${value >= 0 ? "is-positive" : "is-negative"}" style="width:${barWidth}%"></span>` : ""}
+              <strong>${fmt(row.total, 1)}</strong>
+            </td>
+            <td>${pct(row.totalWow)}</td>
+            <td>${fmt(row.coalCapacity, 1)}</td>
+            <td>${fmt(row.ancillary, 1)}</td>
+            <td>${fmt(row.pumpedStorage, 1)}</td>
+            <td>${fmt(row.renewableMechanism, 1)}</td>
+            <td>${row.componentScope ? `<button class="compact system-fee-component-jump" type="button" data-month="${month}" data-scope="${row.componentScope}">${row.componentStatus === "NOT_PUBLISHED" ? "查看状态" : `查看 ${row.componentCount || ""} 项`}</button>` : "-"}</td>
+          </tr>
+        `;
+      }).join("");
+      systemFeeRankingBody.querySelectorAll(".system-fee-component-jump").forEach((button) => {
+        button.addEventListener("click", () => {
+          const scope = button.dataset.scope;
+          const componentMonth = button.dataset.month;
+          if (!scope || !componentMonth || !systemFeeComponentScope || !systemFeeComponentMonth) return;
+          systemFeeComponentMonth.value = componentMonth;
+          populateSystemFeeComponentScopes(componentMonth, scope);
+          document.querySelector(".system-fee-component-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+      });
+      const missingCount = rows.length - validCount;
+      if (systemFeeRankingCoverage) systemFeeRankingCoverage.textContent = `${validCount} / ${rows.length} 个省份有总值`;
+      if (systemFeeRankingNote) {
+        systemFeeRankingNote.textContent = `${month}，按总值降序${missingCount ? `；${missingCount} 个省份暂无总值，列于表尾` : "；全部省份均有总值"}`;
+      }
+    };
+    if (systemFeeRankingMonth && systemFeeRankingBody && systemFeeRankingMonths.length) {
+      systemFeeRankingMonth.innerHTML = systemFeeRankingMonths.map((month) => {
+        const [year, monthNumber] = String(month).split("-");
+        return `<option value="${month}">${year}年${monthNumber}月</option>`;
+      }).join("");
+      systemFeeRankingMonth.value = systemFeeRankingMonths[0];
+      systemFeeRankingMonth.addEventListener("change", () => renderSystemFeeRanking(systemFeeRankingMonth.value));
+      renderSystemFeeRanking(systemFeeRankingMonth.value);
     }
   };
 

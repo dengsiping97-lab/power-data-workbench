@@ -45,9 +45,6 @@ const server = http.createServer((request, response) => {
       (industryNote.includes("\u5f53\u6708") || industryNote.includes("\u7d2f\u8ba1")),
     "industry chart is not on the latest period"
   );
-  if (false) {
-  assert(industryNote.includes("202606") && industryNote.includes("当月"), "industry monthly chart is not on the latest period");
-  }
   assert((await page.locator("#power-industry-year-chart").count()) === 1, "industry monthly chart missing");
   assert(await page.locator("#province-power-metric option").count() === 7, "power metric selector mismatch");
   await page.selectOption("#province-power-metric", { label: "\u6c34\u7535\u53d1\u7535\u91cf" });

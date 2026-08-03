@@ -17,6 +17,26 @@ const canonicalSourcePath = path.join(
   "data",
   "\u4e0a\u5e02\u516c\u53f8\u6c34\u7535\u5468\u5ea6\u6d4b\u7b97.csv",
 );
+const canonicalHourlyPath = path.join(
+  vaultRoot,
+  "wiki",
+  "\u884c\u4e1a",
+  "\u516c\u7528\u4e8b\u4e1a",
+  "\u6570\u636e\u5e93",
+  "\u6c34\u7535\u6570\u636e",
+  "data",
+  "\u96c5\u783b\u6c5f\u5927\u6e21\u6cb3_sczwfw_\u5c0f\u65f6.csv",
+);
+const canonicalWeeklyPath = path.join(
+  vaultRoot,
+  "wiki",
+  "\u884c\u4e1a",
+  "\u516c\u7528\u4e8b\u4e1a",
+  "\u6570\u636e\u5e93",
+  "\u6c34\u7535\u6570\u636e",
+  "data",
+  "\u6765\u6c34_\u5468\u5ea6.csv",
+);
 const normalizedSourceHash = (buffer) => crypto
   .createHash("sha256")
   .update(Buffer.from(buffer.toString("utf8").replace(/\r\n?/g, "\n"), "utf8"))
@@ -72,6 +92,64 @@ const sourceBuffer = fs.readFileSync(canonicalSourcePath);
 const sourceRows = parseCsv(sourceBuffer.toString("utf8").replace(/^\uFEFF/, "")).map(normalizeSourceRow);
 const workbench = loadWindowValue(workbenchPath, "WORKBENCH_DATA");
 
+if (!fs.existsSync(canonicalHourlyPath)) throw new Error(`Canonical hydro hourly source missing: ${canonicalHourlyPath}`);
+const hourlyRows = parseCsv(fs.readFileSync(canonicalHourlyPath, "utf8").replace(/^\uFEFF/, ""));
+const latestHourlyByStation = new Map();
+for (const row of hourlyRows) {
+  const current = latestHourlyByStation.get(row["\u7ad9\u540d"]);
+  if (!current || row["\u65f6\u95f4"] > current["\u65f6\u95f4"]) latestHourlyByStation.set(row["\u7ad9\u540d"], row);
+}
+workbench.hydroHourlyLatest = [...latestHourlyByStation.values()]
+  .map((row) => ({
+    station: row["\u7ad9\u540d"],
+    river: row["\u6cb3\u6d41"],
+    time: row["\u65f6\u95f4"],
+    inflow: numberOrNull(row["\u5165\u5e93m3s"]),
+    outflow: numberOrNull(row["\u51fa\u5e93m3s"]),
+    waterLevel: numberOrNull(row["\u6c34\u4f4dm"]),
+  }))
+  .sort((a, b) => b.time.localeCompare(a.time) || a.station.localeCompare(b.station, "zh-Hans-CN"));
+const latestHourlyTime = workbench.hydroHourlyLatest.reduce((latest, row) => row.time > latest ? row.time : latest, "");
+workbench.freshness = { ...(workbench.freshness || {}), hydroHourly: latestHourlyTime };
+
+if (!fs.existsSync(canonicalWeeklyPath)) throw new Error(`Canonical hydro weekly source missing: ${canonicalWeeklyPath}`);
+const weeklyRows = parseCsv(fs.readFileSync(canonicalWeeklyPath, "utf8").replace(/^\uFEFF/, ""));
+const latestWeeklyKey = weeklyRows.reduce((latest, row) => {
+  const key = Number(row.iso_year) * 100 + Number(row.iso_week);
+  return key > latest ? key : latest;
+}, 0);
+const latestWeeklyYear = Math.floor(latestWeeklyKey / 100);
+const latestWeeklyWeek = latestWeeklyKey % 100;
+const priorWeeklyByStation = new Map(
+  weeklyRows
+    .filter((row) => Number(row.iso_year) === latestWeeklyYear - 1 && Number(row.iso_week) === latestWeeklyWeek)
+    .map((row) => [row.station, row])
+);
+workbench.hydroInflowYoyHighlight = weeklyRows
+  .filter((row) => Number(row.iso_year) === latestWeeklyYear && Number(row.iso_week) === latestWeeklyWeek)
+  .map((row) => {
+    const prior = priorWeeklyByStation.get(row.station);
+    const currentInflow = numberOrNull(row["\u5165\u5e93"]);
+    const priorInflow = numberOrNull(prior?.["\u5165\u5e93"]);
+    const currentDays = numberOrNull(row["\u5165\u5e93_n"]);
+    const priorDays = numberOrNull(prior?.["\u5165\u5e93_n"]);
+    if (!(currentInflow > 0) || !(priorInflow > 0) || currentDays < 7 || priorDays < 7) return null;
+    return {
+      isoYear: latestWeeklyYear,
+      isoWeek: latestWeeklyWeek,
+      station: row.station,
+      basin: row["\u6d41\u57df"],
+      currentInflow,
+      priorInflow,
+      currentDays,
+      priorDays,
+      yoy: ((currentInflow / priorInflow) - 1) * 100,
+      source: "\u6765\u6c34_\u5468\u5ea6.csv",
+    };
+  })
+  .filter((row) => row && row.yoy > 0)
+  .sort((a, b) => b.yoy - a.yoy)[0] || null;
+
 const numericRows = sourceRows.filter((row) => row.power !== null && Number.isFinite(row.power));
 const numericByKey = new Map(numericRows.map((row) => [`${row.company}\u0000${row.week}`, row]));
 const orderedHistory = [];
@@ -111,7 +189,10 @@ workbench.hydroCompanySource = {
 };
 
 fs.mkdirSync(path.dirname(bundledSourcePath), { recursive: true });
-fs.writeFileSync(bundledSourcePath, sourceBuffer);
+const bundledSourceCurrent = fs.existsSync(bundledSourcePath) ? fs.readFileSync(bundledSourcePath) : null;
+if (!bundledSourceCurrent || normalizedSourceHash(bundledSourceCurrent) !== normalizedSourceHash(sourceBuffer)) {
+  fs.writeFileSync(bundledSourcePath, sourceBuffer);
+}
 fs.writeFileSync(workbenchPath, `window.WORKBENCH_DATA = ${JSON.stringify(workbench, null, 4)};\n`, "utf8");
 
 console.log(JSON.stringify({
@@ -119,5 +200,8 @@ console.log(JSON.stringify({
   latestWeek,
   sourceRows: sourceRows.length,
   numericRows: workbench.hydroCompanyWeeklyHistory.length,
+  latestHourlyTime,
+  hourlyStations: workbench.hydroHourlyLatest.length,
+  hydroInflowYoyHighlight: workbench.hydroInflowYoyHighlight,
   sha256: workbench.hydroCompanySource.sha256,
 }, null, 2));
