@@ -15,6 +15,8 @@ const assert = (condition, message) => {
   if (!condition) throw new Error(message);
 };
 
+const csvNumberOrNull = (value) => String(value ?? "").trim() === "" ? null : Number(value);
+
 const parseSimpleCsv = (name) => {
   const lines = fs.readFileSync(path.join(dataRoot, name), "utf8").trim().split(/\r?\n/);
   const headers = lines.shift().replace(/^\uFEFF/, "").split(",");
@@ -42,11 +44,21 @@ const latestDayAheadDate = data.dayAheadDailyHistory.reduce(
   (latest, row) => row.date > latest ? row.date : latest,
   ""
 );
+const canonicalDayAheadRows = parseSimpleCsv("现货日前_日度.csv");
+const canonicalDayAheadMax = canonicalDayAheadRows.reduce((latest, row) => row.date > latest ? row.date : latest, "");
+const canonicalDayAheadMaxProvinceCount = new Set(canonicalDayAheadRows.filter((row) => row.date === canonicalDayAheadMax).map((row) => row.province)).size;
+const canonicalProxyRows = parseSimpleCsv("代理购电_月度.csv");
+const canonicalProxyMax = canonicalProxyRows.reduce((latest, row) => row.month > latest ? row.month : latest, "");
+const canonicalProxyMaxProvinceCount = new Set(canonicalProxyRows.filter((row) => row.month === canonicalProxyMax).map((row) => row.province)).size;
 assert(data.updatedAt === shanghaiDate, "price snapshot updatedAt mismatch");
 assert(data.freshness?.spotWeekly === latestSpotWeekEnd, "spot freshness mismatch");
 assert(data.freshness?.dayAheadDaily === latestDayAheadDate, "day-ahead freshness mismatch");
-assert(data.freshness?.spotMonthly === "2026-07", "spot monthly freshness mismatch");
-assert(data.freshness?.centralizedAuctionMonthly === "2026-07", "auction monthly freshness mismatch");
+assert(data.freshness?.dayAheadAdditional === canonicalDayAheadMax, "additional day-ahead freshness is stale against canonical source");
+assert(data.freshness?.dayAheadAdditionalProvinceCount === canonicalDayAheadMaxProvinceCount, "additional day-ahead coverage mismatch");
+assert(data.freshness?.proxyMonthly === canonicalProxyMax, "proxy-purchase freshness is stale against canonical source");
+assert(data.freshness?.proxyMonthlyProvinceCount === canonicalProxyMaxProvinceCount, "proxy-purchase latest-month coverage mismatch");
+assert(data.freshness?.spotMonthly === shanghaiDate.slice(0, 7), "spot monthly freshness mismatch");
+assert(data.freshness?.centralizedAuctionMonthly >= "2026-08", "auction monthly freshness mismatch");
 assert(data.spotWeeklyLatest?.length === 31, "latest realtime province count mismatch");
 
 const latestHistoryRows = data.spotWeeklyHistory.filter((row) => row.weekStart === latestSpotWeekStart);
@@ -57,26 +69,6 @@ data.spotWeeklyLatest.forEach((latestRow) => {
 });
 assert(latestDayAheadDate === data.freshness?.dayAheadDaily, "day-ahead history latest date mismatch");
 
-if (false) {
-const latestByProvince = Object.fromEntries(data.spotWeeklyLatest.map((row) => [row.province, row]));
-[
-  ["上海", 484],
-  ["河南", 438],
-  ["湖北", 233],
-  ["湖南", 296]
-].forEach(([province, value]) => {
-  assert(latestByProvince[province]?.spotAvg === value, `${province} latest realtime mismatch`);
-});
-
-const week713 = data.spotWeeklyHistory.filter((row) => row.weekStart === "2026-07-13");
-const week706 = data.spotWeeklyHistory.filter((row) => row.weekStart === "2026-07-06");
-assert(week713.length === 31, "2026-07-13 realtime week incomplete");
-assert(week706.length === 31, "2026-07-06 realtime week incomplete");
-assert(
-  data.dayAheadDailyHistory.reduce((latest, row) => row.date > latest ? row.date : latest, "") === "2026-07-25",
-  "day-ahead history latest date mismatch"
-);
-}
 assert(data.regionalPriceYoyLatest?.length === 3, "regional price YoY sample count mismatch");
 assert(
   data.regionalPriceYoyLatest.some((row) => row.province === "山东" && row.dayAheadYoy === 40.2) &&
@@ -84,7 +76,7 @@ assert(
     data.regionalPriceYoyLatest.some((row) => row.province === "山西" && row.dayAheadYoy === -19.3),
   "regional price YoY values mismatch"
 );
-assert(data.hydroCompanySource?.rowCount === 188, "existing hydro snapshot fields were not preserved");
+assert(data.hydroCompanySource?.rowCount === 196, "existing hydro snapshot fields were not preserved");
 
 const indexHtml = fs.readFileSync(path.join(siteRoot, "index.html"), "utf8");
 const priceHtml = fs.readFileSync(path.join(siteRoot, "price.html"), "utf8");
@@ -103,8 +95,17 @@ assert(indexCacheVersion === priceCacheVersion, "stability cache versions differ
   'id="price-grain-monthly"',
   'id="price-monthly-spot"',
   'id="price-monthly-auction"',
-  'id="price-monthly-detail"'
+  'id="price-monthly-detail"',
+  'id="proxy-ranking-month"',
+  'id="proxy-ranking-body"',
+  'id="system-fee-ranking-month"',
+  'id="system-fee-ranking-body"',
+  'id="system-fee-component-scope"',
+  'id="system-fee-component-body"'
 ].forEach((needle) => assert(priceHtml.includes(needle), `price page control missing: ${needle}`));
+assert(appJs.includes('renderProxyRanking'), "proxy purchase ranking renderer missing");
+assert(appJs.includes('renderSystemFeeRanking'), "system fee ranking renderer missing");
+assert(appJs.includes('renderSystemFeeComponents'), "system fee component renderer missing");
 assert(appJs.includes('key: "spotMonthlyHistory"'), "spot monthly range mapping missing");
 assert(appJs.includes('key: "centralizedAuctionHistory"'), "auction monthly range mapping missing");
 assert(!updatePriceJs.includes("现货分电源_月度.csv"), "split-generation spot source must not be imported");
@@ -118,7 +119,7 @@ assert(
 );
 const guangdongSpotJuly = data.spotMonthlyHistory.find((row) => row.province === "广东" && row.month === "2026-07");
 assert(guangdongSpotJuly?.calculationBasis === "日度均值", "Guangdong July spot basis mismatch");
-assert(guangdongSpotJuly?.provisional === true && guangdongSpotJuly.validDays < guangdongSpotJuly.expectedDays, "Guangdong July spot should be provisional");
+assert(guangdongSpotJuly?.provisional === false && guangdongSpotJuly.validDays === guangdongSpotJuly.expectedDays, "Guangdong July spot should be complete");
 const jiangsuSpotJuly = data.spotMonthlyHistory.find((row) => row.province === "江苏" && row.month === "2026-07");
 assert(jiangsuSpotJuly?.calculationBasis === "周度推算", "Jiangsu July spot basis mismatch");
 
@@ -132,14 +133,80 @@ assert(
   "auction province-month duplicate"
 );
 assert(data.centralizedAuctionHistory.filter((row) => row.weightedPrice === null).length === 0, "auction public window contains unexpected missing price");
-assert(
-  data.centralizedAuctionHistory.some((row) => row.province === "广东" && row.month === "2026-07" && row.weightedPrice === 487.77 && row.volumeYiKwh === 9.12),
-  "Guangdong July auction mismatch"
-);
+const auctionPublishedByKey = new Map(data.centralizedAuctionHistory.map((row) => [`${row.province}|${row.month}`, row]));
+publicAuctionSource.forEach((row) => {
+  const published = auctionPublishedByKey.get(`${row.province}|${row.month}`);
+  assert(published, `auction row missing: ${row.province}|${row.month}`);
+  assert(published.weightedPrice === csvNumberOrNull(row.weighted_price_yuan_mwh), `auction price mismatch: ${row.province}|${row.month}`);
+  assert(published.volumeYiKwh === csvNumberOrNull(row.volume_yi_kwh), `auction volume mismatch: ${row.province}|${row.month}`);
+});
+assert(data.centralizedAuctionHistory.some((row) => row.province === "江苏" && row.month === "2026-08"), "Jiangsu August auction missing");
+assert(data.centralizedAuctionHistory.some((row) => row.province === "广东" && row.month === "2026-08"), "Guangdong August auction missing");
 assert(
   data.centralizedAuctionHistory.some((row) => row.province === "安徽" && row.month === "2026-05" && row.volumeNeedsReview === true),
   "Anhui auction volume review flag missing"
 );
+
+const systemFeeSource = parseSimpleCsv("系统运行费折价_月度.csv");
+const latestSystemFeeMonth = systemFeeSource.reduce((latest, row) => row.month > latest ? row.month : latest, "");
+const systemFeeProvinces = [...new Set(systemFeeSource.map((row) => row.province))];
+const publicSystemFeeMonths = [...new Set(systemFeeSource
+  .filter((row) => !publicCutoffMonth || row.month >= publicCutoffMonth)
+  .map((row) => row.month))];
+assert(data.freshness?.systemFeeMonthly === latestSystemFeeMonth, "system fee freshness mismatch");
+assert(data.systemFeeHistory?.length === systemFeeProvinces.length * publicSystemFeeMonths.length, "system fee public grid is incomplete");
+assert(
+  new Set(data.systemFeeHistory.map((row) => `${row.province}|${row.month}`)).size === data.systemFeeHistory.length,
+  "system fee province-month duplicate"
+);
+const systemFeePublishedByKey = new Map(data.systemFeeHistory.map((row) => [`${row.province}|${row.month}`, row]));
+const systemFeeFieldByItem = {
+  "总值": "total",
+  "煤电容量电费": "coalCapacity",
+  "辅助服务费用": "ancillary",
+  "抽蓄容量电费": "pumpedStorage"
+};
+systemFeeSource
+  .filter((row) => !publicCutoffMonth || row.month >= publicCutoffMonth)
+  .forEach((row) => {
+    const published = systemFeePublishedByKey.get(`${row.province}|${row.month}`);
+    const field = systemFeeFieldByItem[row.item];
+    const expected = csvNumberOrNull(row.value_kwh);
+    assert(published && field, `system fee source mapping missing: ${row.province}|${row.month}|${row.item}`);
+    assert(published[field] === Number((expected * 1000).toFixed(6)), `system fee value mismatch: ${row.province}|${row.month}|${row.item}`);
+  });
+const latestSystemFeeRows = data.systemFeeHistory.filter((row) => row.month === latestSystemFeeMonth);
+const latestSystemFeeTotalCount = systemFeeSource.filter((row) => row.month === latestSystemFeeMonth && row.item === "总值").length;
+assert(data.systemFeeLatest?.length === systemFeeProvinces.length, "system fee latest province coverage mismatch");
+assert(latestSystemFeeRows.filter((row) => row.total !== null).length === latestSystemFeeTotalCount, "system fee latest total count mismatch");
+assert(systemFeePublishedByKey.get("内蒙古|2026-07")?.total === 40.4, "Inner Mongolia July system fee total missing");
+assert(systemFeePublishedByKey.get("内蒙古|2026-07")?.coalCapacity === 20.2, "Inner Mongolia July coal-capacity fee missing");
+assert(systemFeePublishedByKey.get("甘肃|2026-08")?.totalYoy === null, "missing system fee total must not produce YoY");
+assert(systemFeePublishedByKey.get("安徽|2026-07")?.ancillary === 0, "Anhui July ancillary fee was not backfilled from the grid table");
+assert(systemFeePublishedByKey.get("安徽|2026-07")?.pumpedStorage === 6.7, "Anhui July pumped-storage fee was not backfilled from the grid table");
+assert(systemFeePublishedByKey.get("辽宁|2026-07")?.ancillary === 0.628, "Liaoning July ancillary fee was not backfilled from the grid table");
+assert(systemFeePublishedByKey.get("辽宁|2026-07")?.componentCount === 15, "Liaoning July full-component link metadata missing");
+assert(systemFeePublishedByKey.get("安徽|2026-07")?.renewableMechanism === 110.8, "Anhui July renewable mechanism price missing");
+assert(systemFeePublishedByKey.get("辽宁|2026-07")?.renewableMechanism === 74.722, "Liaoning July renewable mechanism price missing");
+assert(!systemFeePublishedByKey.has("浙江|2026-07"), "Zhejiang must remain outside the unified province total grid because it only discloses tiered values");
+const julySystemFeeComponents = data.systemFeeComponents.filter((row) => row.month === "2026-07");
+const augustSystemFeeComponents = data.systemFeeComponents.filter((row) => row.month === "2026-08");
+const julySystemFeeCoverage = data.systemFeeComponentCoverage.filter((row) => row.month === "2026-07");
+const augustSystemFeeCoverage = data.systemFeeComponentCoverage.filter((row) => row.month === "2026-08");
+assert(julySystemFeeComponents.length === 248, "July system fee component row count mismatch");
+assert(new Set(julySystemFeeComponents.map((row) => row.gridScope)).size === 30, "July system fee component grid-scope count mismatch");
+assert(julySystemFeeCoverage.length === 33, "July system fee component coverage count mismatch");
+assert(julySystemFeeCoverage.filter((row) => row.status === "NOT_PUBLISHED").length === 3, "July unpublished system fee region count mismatch");
+assert(augustSystemFeeComponents.length === 233, "August system fee component row count mismatch");
+assert(new Set(augustSystemFeeComponents.map((row) => row.gridScope)).size === 27, "August system fee component grid-scope count mismatch");
+assert(augustSystemFeeCoverage.length === 33, "August system fee component coverage count mismatch");
+assert(augustSystemFeeCoverage.filter((row) => row.status === "NOT_PUBLISHED").length === 6, "August unpublished system fee region count mismatch");
+assert(systemFeePublishedByKey.get("安徽|2026-08")?.componentCount === 12, "Anhui August full-component link metadata missing");
+assert(systemFeePublishedByKey.get("安徽|2026-08")?.renewableMechanism === 54, "Anhui August renewable mechanism price missing");
+assert(systemFeePublishedByKey.get("内蒙古|2026-08")?.componentScope === "内蒙古东部电网", "August Inner Mongolia component scope mismatch");
+assert(augustSystemFeeCoverage.find((row) => row.gridScope === "天津电网")?.status === "REVIEW_CHECKSUM", "Tianjin August checksum review status missing");
+assert(data.systemFeeComponents.some((row) => row.gridScope === "内蒙古东部电网" && row.item === "系统运行费总值" && row.value === 79.326), "East Inner Mongolia system fee detail missing");
+assert(data.systemFeeComponents.some((row) => row.gridScope === "浙江电网" && row.itemLevel === "total_tier"), "Zhejiang tiered system fee detail missing");
 
 const latestSpotAverage = data.spotWeeklyLatest.reduce((sum, row) => sum + row.spotAvg, 0) / data.spotWeeklyLatest.length;
 console.log("Price release verification passed", {
@@ -152,6 +219,8 @@ console.log("Price release verification passed", {
   latestSpotAverage: Number(latestSpotAverage.toFixed(1)),
   spotMonthlyRows: data.spotMonthlyHistory.length,
   auctionMonthlyRows: data.centralizedAuctionHistory.length,
+  systemFeeMonth: data.freshness.systemFeeMonthly,
+  systemFeeLatestTotals: latestSystemFeeRows.filter((row) => row.total !== null).length,
   dayAheadLatestRows: data.dayAheadDailyLatest.length,
   hydroCompanyRows: data.hydroCompanySource.rowCount
 });

@@ -6,6 +6,7 @@ const { chromium } = require("playwright");
 
 const root = path.resolve(__dirname, "..");
 const dataPath = path.join(root, "assets", "consumption-data.js");
+const homeDataPath = path.join(root, "assets", "home-data.js");
 const capacityMasterPath = path.resolve(
   root,
   "..",
@@ -20,6 +21,9 @@ const capacityMasterPath = path.resolve(
 const context = { window: {} };
 vm.runInNewContext(fs.readFileSync(dataPath, "utf8"), context, { filename: dataPath });
 const data = context.window.CONSUMPTION_DATA;
+const homeContext = { window: {} };
+vm.runInNewContext(fs.readFileSync(homeDataPath, "utf8"), homeContext, { filename: homeDataPath });
+const expectedHome = homeContext.window.WORKBENCH_DATA;
 
 const assert = (condition, message) => {
   if (!condition) throw new Error(message);
@@ -41,7 +45,7 @@ assert(
   data.freshness.capacity === latestCapacityMasterMonth,
   `capacity freshness mismatch: site ${data.freshness.capacity}, Obsidian master ${latestCapacityMasterMonth}`
 );
-assert(data.freshness.utilizationHours === "2026-05", `utilization-hours freshness mismatch: ${data.freshness.utilizationHours}`);
+assert(data.freshness.utilizationHours === "2026-06", `utilization-hours freshness mismatch: ${data.freshness.utilizationHours}`);
 assert(data.coverage.regionCount === 34, `region coverage mismatch: ${data.coverage.regionCount}`);
 assert(data.coverage.monthRate.wind === 28 && data.coverage.monthRate.solar === 28, "latest single-month State Grid coverage mismatch");
 assert(data.coverage.cumulativeRate.wind === 28 && data.coverage.cumulativeRate.solar === 28, "latest cumulative State Grid coverage mismatch");
@@ -51,6 +55,7 @@ assert(data.utilizationHoursComparison.map((row) => row.year).join(",") === "202
 assert(data.utilizationHoursComparison.every((row) => row.wind.length === 12 && row.solar.length === 12), "utilization-hours month axis mismatch");
 assert(data.utilizationHoursComparison.find((row) => row.year === 2024).wind[0] === null, "missing January utilization hours were filled");
 assert(data.utilizationHoursComparison.find((row) => row.year === 2026).wind[4] === 802.1089154, "2026 wind utilization hours mismatch");
+assert(data.utilizationHoursComparison.find((row) => row.year === 2026).wind[5] === 916.8538213, "2026 June wind utilization hours mismatch");
 
 const monthRow = findNational("2026-06");
 const cumulativeRow = findNational("2026-06");
@@ -138,19 +143,16 @@ const server = http.createServer((request, response) => {
   const homepagePriceNote = await page.locator("#metric-spot-note").innerText();
   assert(homepagePriceNote.includes("最新电价数据截至") && !homepagePriceNote.includes("现货周均截至"), "homepage price note mismatch");
   const weeklyBriefTitle = await page.locator("#weekly-brief-title").innerText();
+  const hydroHighlight = expectedHome.hydroInflowYoyHighlight;
+  assert(hydroHighlight?.station, "homepage hydro YoY highlight missing from home data");
   assert(
     [
       "6\u6708\u88c5\u673a\u589e\u901f\u56de\u843d",
       "\u672c\u5468\u6c14\u6e29\u533a\u57df\u5206\u5316",
       "\u4e1c\u90e8\u6cbf\u6d77\u7535\u4ef7\u540c\u6bd4\u4e0a\u6da8",
-      "\u6842\u51a0\u6c34\u7535\u5468\u5ea6\u540c\u6bd4\u9ad8\u589e"
+      `${hydroHighlight.station}\u6765\u6c34\u540c\u6bd4\u9ad8\u589e`
     ].every((keyword) => weeklyBriefTitle.includes(keyword)),
     "homepage weekly brief did not summarize the latest signals"
-  );
-  if (false) {
-  assert(
-    ["6月装机增速回落", "本周西南偏热", "东部沿海电价同比上涨", "桂冠水电周度同比高增"].every((keyword) => weeklyBriefTitle.includes(keyword)),
-    "homepage weekly brief did not summarize the new weekly signals"
   );
   assert(
     !weeklyBriefTitle.includes("快于用电") &&
@@ -163,9 +165,6 @@ const server = http.createServer((request, response) => {
     "homepage weekly brief contains stale or freshness-log wording"
   );
   assert((await page.locator(".hero-watch .watch-item").count()) === 4, "homepage weekly detail list should contain four evidence items");
-  assert((await page.locator("#watch-price").innerText()).includes("山东 +40.2%"), "homepage regional price evidence missing");
-  assert((await page.locator("#watch-price").innerText()).includes("环比回落 11.7%"), "homepage current-week price change missing");
-  }
   const weeklyBriefColors = await page.locator("#weekly-brief-title").evaluate((node) => ({
     title: getComputedStyle(node).color,
     percentages: [...node.querySelectorAll(".pct-positive, .pct-negative, .pct-neutral")].map((item) => getComputedStyle(item).color)

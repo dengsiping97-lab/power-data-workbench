@@ -8415,7 +8415,7 @@ window.COMPANY_GENERATION_DATA = {
     ],
     "publicWindow": {
         "label": "滚动近两年",
-        "cutoff": "2024-08-01",
-        "asOf": "2026-08-01"
+        "cutoff": "2024-08-03",
+        "asOf": "2026-08-03"
     }
 };

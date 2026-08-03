@@ -104,7 +104,8 @@ function priceToYuanMwh(row) {
   const raw = numberOrNull(row.value_raw);
   if (raw === null) return null;
   const unit = String(row.unit_raw || "");
-  if (unit.includes("厘/kWh")) return raw * 10;
+  // 1 厘/kWh = 1 元/MWh；数值不变，只转换单位标签。
+  if (unit.includes("厘/kWh")) return raw;
   if (unit.includes("元/kWh")) return raw * 1000;
   return raw;
 }
@@ -371,6 +372,93 @@ const centralizedAuctionLatest = [...new Set(centralizedAuctionHistory.map((row)
   .map((province) => centralizedAuctionHistory.find((row) => row.province === province))
   .sort((a, b) => b.month.localeCompare(a.month) || a.province.localeCompare(b.province, "zh-Hans-CN"));
 
+const systemFeeSource = readCsv("系统运行费折价_月度.csv");
+const systemFeeMonths = [...new Set(systemFeeSource.map((row) => row.month).filter(Boolean))].sort();
+const systemFeeProvinces = [...new Set(systemFeeSource.map((row) => row.province).filter(Boolean))]
+  .sort((a, b) => a.localeCompare(b, "zh-Hans-CN"));
+const systemFeeSourceByKey = new Map();
+systemFeeSource.forEach((row) => {
+  const key = `${row.province}|${row.month}|${row.item}`;
+  if (systemFeeSourceByKey.has(key)) throw new Error(`Duplicate system fee source row: ${key}`);
+  systemFeeSourceByKey.set(key, numberOrNull(row.value_kwh));
+});
+const systemFeeYuanMwh = (province, month, item) => {
+  const value = systemFeeSourceByKey.get(`${province}|${month}|${item}`);
+  return value === null || value === undefined ? null : Number((value * 1000).toFixed(6));
+};
+const systemFeeHistory = systemFeeProvinces.flatMap((province) => systemFeeMonths.map((month) => ({
+  province,
+  month,
+  total: systemFeeYuanMwh(province, month, "总值"),
+  coalCapacity: systemFeeYuanMwh(province, month, "煤电容量电费"),
+  ancillary: systemFeeYuanMwh(province, month, "辅助服务费用"),
+  pumpedStorage: systemFeeYuanMwh(province, month, "抽蓄容量电费")
+})));
+const systemFeeComponents = [
+  ...readCsv("系统运行费其他分项_公众号_202607.csv"),
+  ...readCsv("系统运行费其他分项_公众号_202608.csv")
+]
+  .map((row) => ({
+    month: row.month,
+    province: row.province,
+    gridScope: row.grid_scope,
+    itemLevel: row.item_level,
+    parentItem: row.parent_item || null,
+    valueTier: row.value_tier || null,
+    item: row.item_standard,
+    value: numberOrNull(row.value_kwh) === null ? null : Number((numberOrNull(row.value_kwh) * 1000).toFixed(6)),
+    sourceName: row.source_name,
+    sourceUrl: row.source_url,
+    evidenceFile: row.evidence_file,
+    verificationStatus: row.verification_status,
+    notes: row.notes || null
+  }))
+  .filter((row) => row.month && row.gridScope && row.item && row.value !== null)
+  .sort((a, b) => b.month.localeCompare(a.month) || a.gridScope.localeCompare(b.gridScope, "zh-Hans-CN") || a.item.localeCompare(b.item, "zh-Hans-CN"));
+const systemFeeComponentCoverage = [
+  ...readCsv("系统运行费其他分项_公众号覆盖_202607.csv"),
+  ...readCsv("系统运行费其他分项_公众号覆盖_202608.csv")
+]
+  .map((row) => ({
+    month: row.month,
+    province: row.province,
+    gridScope: row.grid_scope,
+    status: row.status,
+    numericRows: Number(row.numeric_rows || 0),
+    evidenceFile: row.evidence_file || null,
+    notes: row.notes || null
+  }));
+const preferredSystemFeeComponentScope = {
+  "河北": "河北南网",
+  "内蒙古": "内蒙古电力集团",
+  "广东": "广东电网"
+};
+const preferredSystemFeeComponentScopeByMonth = {
+  "内蒙古|2026-08": "内蒙古东部电网"
+};
+systemFeeHistory.forEach((row) => {
+  row.renewableMechanism = null;
+  const provinceCoverage = systemFeeComponentCoverage.filter((item) => item.month === row.month && item.province === row.province);
+  const preferredScope = preferredSystemFeeComponentScopeByMonth[`${row.province}|${row.month}`] || preferredSystemFeeComponentScope[row.province];
+  const coverage = provinceCoverage.find((item) => item.gridScope === preferredScope) || provinceCoverage[0];
+  row.componentScope = coverage?.gridScope || null;
+  row.componentStatus = coverage?.status || null;
+  row.componentCount = coverage?.numericRows || 0;
+  if (!coverage || coverage.status === "NOT_PUBLISHED") return;
+  const rows = systemFeeComponents.filter((item) => item.month === row.month && item.gridScope === coverage.gridScope && item.itemLevel === "component");
+  const componentValue = (itemName) => rows.find((item) => item.item === itemName)?.value ?? null;
+  if (row.ancillary === null) row.ancillary = componentValue("辅助服务费用");
+  if (row.pumpedStorage === null) row.pumpedStorage = componentValue("抽水蓄能容量电费");
+  if (row.coalCapacity === null) row.coalCapacity = componentValue("煤电容量电费") ?? componentValue("煤电及气电容量电费");
+  row.renewableMechanism = componentValue("新能源机制差价");
+});
+const systemFeeByKey = new Map(systemFeeHistory.map((row) => [`${row.province}|${row.month}`, row]));
+systemFeeHistory.forEach((row) => {
+  row.totalWow = row.total === null ? null : percentChange(row.total, systemFeeByKey.get(`${row.province}|${shiftMonth(row.month, -1)}`)?.total);
+  row.totalYoy = row.total === null ? null : percentChange(row.total, systemFeeByKey.get(`${row.province}|${shiftMonth(row.month, -12)}`)?.total);
+});
+systemFeeHistory.sort((a, b) => a.province.localeCompare(b.province, "zh-Hans-CN") || b.month.localeCompare(a.month));
+
 const dayAheadHistory = readCsv("现货电碳_日前_日度.csv")
   .map((row) => ({
     date: row.date,
@@ -382,6 +470,42 @@ const dayAheadHistory = readCsv("现货电碳_日前_日度.csv")
   .sort((a, b) => b.date.localeCompare(a.date) || b.dayAheadAvg - a.dayAheadAvg);
 const latestDayAheadDate = dayAheadHistory[0]?.date || null;
 const dayAheadLatest = dayAheadHistory.filter((row) => row.date === latestDayAheadDate);
+
+const additionalDayAheadRows = readCsv("现货日前_日度.csv")
+  .map((row) => ({
+    date: row.date,
+    province: row.province,
+    dayAheadAvg: priceToYuanMwh(row),
+    source: row.source || "分省日前补充"
+  }))
+  .filter((row) => row.date && row.dayAheadAvg !== null);
+const latestAdditionalDayAheadDate = additionalDayAheadRows.reduce(
+  (latest, row) => row.date > latest ? row.date : latest,
+  ""
+);
+const latestAdditionalDayAheadProvinceCount = new Set(
+  additionalDayAheadRows.filter((row) => row.date === latestAdditionalDayAheadDate).map((row) => row.province)
+).size;
+
+const proxyPurchaseHistory = readCsv("代理购电_月度.csv")
+  .map((row) => ({
+    province: row.province,
+    month: row.month,
+    proxyPrice: numberOrNull(row.value_kwh) === null ? null : Number(row.value_kwh) * 1000,
+    proxyWow: null
+  }))
+  .filter((row) => row.month && row.proxyPrice !== null);
+const proxyByKey = new Map(proxyPurchaseHistory.map((row) => [`${row.province}|${row.month}`, row.proxyPrice]));
+proxyPurchaseHistory.forEach((row) => {
+  row.proxyWow = percentChange(row.proxyPrice, proxyByKey.get(`${row.province}|${shiftMonth(row.month, -1)}`));
+});
+proxyPurchaseHistory.sort((a, b) => a.province.localeCompare(b.province, "zh-Hans-CN") || b.month.localeCompare(a.month));
+const latestProxyMonth = proxyPurchaseHistory.reduce((latest, row) => row.month > latest ? row.month : latest, "");
+const latestProxyProvinceCount = new Set(proxyPurchaseHistory.filter((row) => row.month === latestProxyMonth).map((row) => row.province)).size;
+const proxyProvinceCount = new Set(proxyPurchaseHistory.map((row) => row.province)).size;
+const proxyPurchaseLatest = [...new Set(proxyPurchaseHistory.map((row) => row.province))]
+  .map((province) => proxyPurchaseHistory.find((row) => row.province === province))
+  .sort((a, b) => b.month.localeCompare(a.month) || b.proxyPrice - a.proxyPrice);
 
 const dayAheadWeeklyHistory = readCsv("现货电碳_日前_周度.csv")
   .map((row) => ({
@@ -405,6 +529,19 @@ const publishedSpotMonthlyHistory = publicCutoffMonth
 const publishedCentralizedAuctionHistory = publicCutoffMonth
   ? centralizedAuctionHistory.filter((row) => row.month >= publicCutoffMonth)
   : centralizedAuctionHistory;
+const publishedSystemFeeHistory = publicCutoffMonth
+  ? systemFeeHistory.filter((row) => row.month >= publicCutoffMonth)
+  : systemFeeHistory;
+const latestSystemFeeMonth = systemFeeMonths.at(-1) || "";
+const publishedSystemFeeLatest = publishedSystemFeeHistory
+  .filter((row) => row.month === latestSystemFeeMonth)
+  .sort((a, b) => {
+    const aValid = a.total !== null && a.total !== undefined;
+    const bValid = b.total !== null && b.total !== undefined;
+    if (aValid !== bValid) return aValid ? -1 : 1;
+    if (aValid && Number(b.total) !== Number(a.total)) return Number(b.total) - Number(a.total);
+    return a.province.localeCompare(b.province, "zh-Hans-CN");
+  });
 const publishedCentralizedAuctionLatest = [...new Set(publishedCentralizedAuctionHistory.map((row) => row.province))]
   .map((province) => publishedCentralizedAuctionHistory.find((row) => row.province === province))
   .sort((a, b) => b.month.localeCompare(a.month) || a.province.localeCompare(b.province, "zh-Hans-CN"));
@@ -428,17 +565,36 @@ snapshot.freshness = {
   spotWeekly: spotWeeklyLatest.reduce((latest, row) => row.weekEnd > latest ? row.weekEnd : latest, ""),
   spotMonthly: publishedSpotMonthlyHistory.reduce((latest, row) => row.month > latest ? row.month : latest, ""),
   centralizedAuctionMonthly: publishedCentralizedAuctionHistory.reduce((latest, row) => row.month > latest ? row.month : latest, ""),
-  dayAheadDaily: effectiveDayAheadDate
+  systemFeeMonthly: latestSystemFeeMonth,
+  dayAheadDaily: effectiveDayAheadDate,
+  dayAheadDailyProvinceCount: effectiveDayAheadLatest.length,
+  dayAheadAdditional: latestAdditionalDayAheadDate,
+  dayAheadAdditionalProvinceCount: latestAdditionalDayAheadProvinceCount,
+  proxyMonthly: latestProxyMonth,
+  proxyMonthlyProvinceCount: latestProxyProvinceCount,
+  proxyProvinceCount
 };
 snapshot.spotWeeklyLatest = spotWeeklyLatest;
 snapshot.spotWeeklyHistory = spotWeeklyHistory;
 snapshot.spotMonthlyHistory = publishedSpotMonthlyHistory;
 snapshot.centralizedAuctionLatest = publishedCentralizedAuctionLatest;
 snapshot.centralizedAuctionHistory = publishedCentralizedAuctionHistory;
+snapshot.systemFeeLatest = publishedSystemFeeLatest;
+snapshot.systemFeeHistory = publishedSystemFeeHistory;
+snapshot.systemFeeComponents = publicCutoffMonth
+  ? systemFeeComponents.filter((row) => row.month >= publicCutoffMonth)
+  : systemFeeComponents;
+snapshot.systemFeeComponentCoverage = publicCutoffMonth
+  ? systemFeeComponentCoverage.filter((row) => row.month >= publicCutoffMonth)
+  : systemFeeComponentCoverage;
 snapshot.dayAheadDailyLatest = effectiveDayAheadLatest;
 snapshot.dayAheadDailyHistory = effectiveDayAheadHistory;
 snapshot.dayAheadWeeklyHistory = effectiveDayAheadWeeklyHistory;
 snapshot.regionalPriceYoyLatest = regionalPriceYoyLatest;
+snapshot.proxyPurchaseHistory = publicCutoffMonth
+  ? proxyPurchaseHistory.filter((row) => row.month >= publicCutoffMonth)
+  : proxyPurchaseHistory;
+snapshot.proxyPurchaseLatest = proxyPurchaseLatest;
 if (snapshot.datasets?.p0) {
   const additions = [
     { module: "电价", name: "现货电碳_日前_日度.csv", grain: "省份-日", status: "已接入本地站点" },
@@ -456,4 +612,8 @@ console.log(`Updated ${snapshotPath}`);
 console.log(`Realtime: ${spotWeeklyLatest.length} provinces, latest ${snapshot.freshness.spotWeekly}`);
 console.log(`Realtime monthly: ${publishedSpotMonthlyHistory.length} public rows, latest ${snapshot.freshness.spotMonthly}`);
 console.log(`Centralized auction: ${publishedCentralizedAuctionHistory.length} public rows, latest ${snapshot.freshness.centralizedAuctionMonthly}`);
+console.log(`System fee: ${publishedSystemFeeHistory.length} public rows, ${publishedSystemFeeLatest.filter((row) => row.total !== null).length}/${publishedSystemFeeLatest.length} totals in ${snapshot.freshness.systemFeeMonthly}`);
+console.log(`System fee components: ${snapshot.systemFeeComponents.length} numeric rows across ${new Set(snapshot.systemFeeComponents.map((row) => row.gridScope)).size} grid scopes`);
 console.log(`Day-ahead: ${effectiveDayAheadLatest.length} provinces, latest ${effectiveDayAheadDate}${keepExistingDayAhead ? " (kept newer site snapshot)" : ""}`);
+console.log(`Day-ahead additional: ${latestAdditionalDayAheadProvinceCount} provinces, latest ${latestAdditionalDayAheadDate}`);
+console.log(`Proxy purchase: ${proxyPurchaseLatest.length} provinces, latest ${latestProxyMonth}`);

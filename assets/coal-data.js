@@ -1,5 +1,5 @@
 window.COAL_DATA = {
-  "updatedAt": "2026-08-01",
+  "updatedAt": "2026-08-03",
   "source": {
     "provider": "Wind EDB + 华源煤炭补充工作簿",
     "indexId": "S5101377",
